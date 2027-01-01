@@ -26,7 +26,7 @@ const vite = await createServer({
   server: { middlewareMode: true, ws: false, watch: null }, define: { 'import.meta.env.VITE_ADMOB_TEST_MODE': '"false"' },
 })
 after(() => vite.close())
-const { applyProfilePlan, createProfileOrder, hasSavedPlan, loadSavedPro, noteUnconfirmedOpen, planFromProfile, PRO_TRUST_DAYS, PRO_TRUST_OPENS, saveProPlan, saveUnlockedPro } = (await vite.ssrLoadModule('/src/pro.ts')) as typeof import('../src/pro.ts')
+const { applyProfilePlan, createProfileOrder, hasSavedPlan, loadSavedPro, noteUnconfirmedOpen, planFromProfile, planIsKnown, PRO_TRUST_DAYS, PRO_TRUST_OPENS, saveProPlan, saveUnlockedPro } = (await vite.ssrLoadModule('/src/pro.ts')) as typeof import('../src/pro.ts')
 const { mapProfileRow } = (await vite.ssrLoadModule('/src/lib/profileDb.ts')) as typeof import('../src/lib/profileDb.ts')
 const { clearLocalAccountData, clearLocalProgressData } = (await vite.ssrLoadModule('/src/lib/clearLocalAccount.ts')) as typeof import('../src/lib/clearLocalAccount.ts')
 const { adsEnabledForAccount } = (await vite.ssrLoadModule('/src/lib/adConfig.ts')) as typeof import('../src/lib/adConfig.ts')
@@ -50,6 +50,27 @@ function openUnread(id: string, now: number): boolean {
 beforeEach(() => {
   store.clear()
   full = false
+})
+
+test("the plan is known once it was read as free, or is saved on the phone (#1070)", () => {
+  // Nothing read or saved: "not Pro" is only the want of an answer.
+  assert.equal(planIsKnown('new'), false)
+  applyProfilePlan('new', null, NOW)
+  applyProfilePlan('new', { isPro: false }, NOW)
+  assert.equal(planIsKnown('new'), false, 'no answer, or one without the columns that decide')
+  applyProfilePlan('new', FREE, NOW)
+  assert.equal(planIsKnown('new'), true)
+  assert.equal(planIsKnown('someone else'), false)
+  // Pro since: the free answer no longer counts once the saved plan is gone.
+  saveUnlockedPro('new', PAID, NOW)
+  assert.equal(planIsKnown('new'), true)
+  store.clear()
+  assert.equal(planIsKnown('new'), false)
+  // A saved plan that has run out is still one.
+  applyProfilePlan('old', PAID, NOW)
+  noteUnconfirmedOpen('old', true, NOW)
+  assert.equal(loadSavedPro('old', false, at(PRO_TRUST_DAYS + 1)), false)
+  assert.equal(planIsKnown('old'), true)
 })
 
 test('a profile says Pro, free or nothing', () => {

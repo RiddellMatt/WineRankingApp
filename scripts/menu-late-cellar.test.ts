@@ -157,7 +157,7 @@ test('cards keep their key when the list is updated, and two cards never share o
 test('cards are drawn from the cellar that scored them while the update is waiting', () => {
   const src = readFileSync('src/components/MenuScan.tsx', 'utf8')
   assert.match(src, /const scoredBy = update && state\.phase === 'results' \? state\.wines : wines/)
-  assert.match(src, /prediction=\{menuPrediction\(m, scoredBy,/)
+  assert.match(src, /const prediction = detailsLocked \? null : menuPrediction\(m, scoredBy,/)
 })
 
 test('the offer floats: it shows only with results, is no part of the page, and nothing scrolls to make up for it', () => {

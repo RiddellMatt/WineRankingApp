@@ -6,7 +6,7 @@ import { finderCopy, finderLocked, type FinderFacts } from '../src/lib/viewfinde
 // The Add tab's frame (#1016): its words never disagree with what its button does.
 
 const FACTS: FinderFacts = {
-  mode: 'label', wish: false, tried: 8, cellarKnown: true, rated: true, quiz: false, cellarFull: false, wishlistFull: false, shelfReady: true, online: true,
+  mode: 'label', wish: false, tried: 8, cellarKnown: true, rated: true, quiz: false, cellarFull: false, wishlistFull: false, shelfReady: true, shelfNeedsPro: false, online: true,
 }
 const say = (facts: Partial<FinderFacts>) => finderCopy({ ...FACTS, ...facts })
 const all = (facts: Partial<FinderFacts>) => Object.values(say(facts)).join(' ')
@@ -49,6 +49,18 @@ test('only a label with nowhere to go is locked, and then the words say Pro', ()
   assert.match(all(full), /20 of 20 wines\. Tap the button to go Pro\. Menus, shelves and want to try still work\./)
   // More wines than the free plan holds, from a time on Pro.
   assert.match(all({ cellarFull: true, tried: 24 }), /The free plan holds 20 wines\./)
+})
+
+test('a shelf with no free AI scan left is locked and says so; a label and a menu are not (#1070)', () => {
+  const out = { shelfReady: false, shelfNeedsPro: true }
+  assert.equal(finderLocked({ ...FACTS, ...out, mode: 'shelf' }), true)
+  assert.deepEqual(say({ ...out, mode: 'shelf' }), { title: 'Which one should you buy?', detail: 'No free AI scans left. Pro includes shelf scans.' })
+  for (const mode of ['label', 'menu'] as const) {
+    assert.equal(finderLocked({ ...FACTS, ...out, mode }), false)
+    assert.deepEqual(say({ ...out, mode }), say({ mode }))
+  }
+  // The scan may still come back: the camera opens, so no lock.
+  assert.equal(finderLocked({ ...FACTS, mode: 'shelf', shelfReady: false }), false)
 })
 
 test('what "still works" leaves out what does not', () => {

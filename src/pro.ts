@@ -82,12 +82,25 @@ function isTrusted(plan: SavedPlan, now: number): boolean {
   return hasProAccess(paid, plan.proUntil, latest)
 }
 
+/** Accounts whose profile last said free, in this run of the app. A free answer leaves nothing saved. */
+const readFree = new Set<string>()
+
+/**
+ * Whether the app knows the account's plan: its profile has said free, or a plan
+ * is saved on this phone. Not while the profile hasn't been read, or couldn't be
+ * and nothing is saved: then `pro` is false only for want of an answer (#1070).
+ */
+export function planIsKnown(accountId: string): boolean {
+  return readFree.has(accountId) || hasSavedPlan(accountId)
+}
+
 /** Saves an answer of Pro for one account and clears its 7 days. Without an account (no backend), only the flag. */
 export function saveProPlan(
   accountId: string | null,
   profile: ProfilePlan = { isPro: true },
   now = Date.now(),
 ): void {
+  if (accountId) readFree.delete(accountId)
   try {
     if (accountId) {
       const plan: SavedPlan = {
@@ -191,6 +204,7 @@ export function applyProfilePlan(
   const answer = planFromProfile(profile, now)
   if (answer === 'unknown') return loadSavedPro(accountId, false, now)
   if (answer === 'free') {
+    readFree.add(accountId)
     clearProPlan()
     return false
   }

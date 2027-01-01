@@ -38,17 +38,18 @@ const [MAREN, THEO, ANOUK] = FRIENDS
 export const DETAIL_WINE = 'Barolo'
 
 /**
- * What two wines say on the tallest screen only. Shot 4's sheet is as tall as
- * what it says, and has to fill the picture; in shot 2 a name on two lines puts
- * the picture's bottom edge between two wines instead of through one.
+ * What two wines say on one size only. Shot 4's sheet is as tall as what it
+ * says, and has to fill the tallest screen; in shot 2 a name on two lines puts
+ * the picture's bottom edge between two wines instead of through one, and each
+ * iPhone needs a name of its own length for that.
  */
 const BY_SET = {
+  'ios-6.3': { 'Riesling Kabinett': { name: 'Riesling Kabinett Trocken Alte Reben' } },
   'ios-6.9': {
     [DETAIL_WINE]: {
-      notes: 'Rose, dried cherry and a little tar. Opened up after an hour in the glass, and was even better with the mushroom risotto.',
-      with_friend_ids: [MAREN.id],
+      notes: 'Rose, dried cherry and a little tar. Opened up after an hour in the glass, and was even better with the mushroom risotto. Worth buying again for the next birthday.',
     },
-    'Riesling Kabinett': { name: 'Riesling Kabinett Trocken Alte Reben' },
+    'Riesling Kabinett': { name: 'Riesling Kabinett Halbtrocken Alte Reben' },
   },
 }
 
@@ -59,10 +60,12 @@ const CELLAR = [
     rating_value: 9,
     notes: 'Rose, dried cherry and a little tar.',
     purchased_at: 'Trattoria Ombrevia, Chicago, Illinois',
+    // Also what makes the sheet's last whole line meet its footer.
+    with_friend_ids: [MAREN.id],
     tasting_tags: ['floral', 'earthy'],
   }],
   ['Pinot Noir', 'Tamsin Hollow', 2021, 'Red', 'Pinot Noir', 'Sonoma, California', 46, 9.5, 12, { purchased_at: 'Lantern & Quill, San Francisco, California' }],
-  ['Blanc de Blancs', 'Maison Aubrelle', null, 'Sparkling', 'Chardonnay', 'Champagne, France', 58, 9, 19],
+  ['Brut Réserve', 'Maison Aubrelle', null, 'Sparkling', 'Champagne Blend', 'Champagne, France', 58, 9, 19],
   ['Rioja Reserva', 'Bodegas Arrumero', 2017, 'Red', 'Tempranillo', 'Rioja, Spain', 34, 8.75, 26],
   ['Riesling Kabinett', 'Weingut Falkentritt', 2022, 'White', 'Riesling', 'Mosel, Germany', 26, 8.5, 34],
   ['Chablis', 'Domaine Quillaudre', 2022, 'White', 'Chardonnay', 'Burgundy, France', 36, 8.5, 41],
@@ -74,7 +77,7 @@ const CELLAR = [
   ['Sauvignon Blanc', 'Wairunga Point', 2023, 'White', 'Sauvignon Blanc', 'Marlborough, New Zealand', 19, 7.75, 84],
   ['Douro Tinto', 'Quinta do Sarilhal', 2020, 'Red', 'Touriga Nacional', 'Douro, Portugal', 24, 7.5, 92],
   ['Mâcon Rouge', 'Domaine Quillaudre', 2022, 'Red', 'Gamay', 'Burgundy, France', 23, 7.5, 99],
-  ['Shiraz', 'Bindarrow Creek', 2019, 'Red', 'Shiraz', 'Barossa Valley, Australia', 32, 7.25, 106],
+  ['Riesling', 'Bindarrow Creek', 2021, 'White', 'Riesling', 'Clare Valley, Australia', 24, 7.25, 106],
   ['Vermentino', 'Podere Valtorrina', 2023, 'White', 'Vermentino', 'Tuscany, Italy', 21, 7, 113],
 ]
 /** Regions with three wines above, which is what earns a region's stamp; the server already has them. */
@@ -90,7 +93,7 @@ const FRIEND_WINES = [
   [THEO, ['Cabernet Sauvignon', 'Pellharrow', 2019, 'Red', 'Cabernet Sauvignon', 'Napa Valley, California', 72, 8.75, 5.5 / 24]],
   [ANOUK, ['Albariño', 'Adega Mareluz', 2023, 'White', 'Albariño', 'Rías Baixas, Spain', 24, 8.5, 20.5 / 24]],
   [MAREN, ['Provence Rosé', 'Bastide Cigalune', 2023, 'Rosé', 'Grenache', 'Provence, France', 18, 8, 30.5 / 24]],
-  [THEO, ['Pinot Noir Bannockburn', 'Tarnfeather', 2020, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 44, 9, 52.5 / 24]],
+  [THEO, ['Pinot Noir', 'Tarnfeather', 2020, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 44, 9, 52.5 / 24]],
   [ANOUK, ['Chenin Blanc', 'Kloofwinden', 2022, 'White', 'Chenin Blanc', 'Stellenbosch, South Africa', 21, 8.25, 76.5 / 24]],
   [MAREN, ['Riesling Kabinett', 'Weingut Falkentritt', 2022, 'White', 'Riesling', 'Mosel, Germany', 26, 8.75, 100.5 / 24]],
   [THEO, ['Brut Champagne', 'Maison Aubrelle', null, 'Sparkling', 'Champagne Blend', 'Champagne, France', 58, 9, 124.5 / 24]],
@@ -128,7 +131,7 @@ const MAREN_EARLIER = [
 /** Saved from the friends' posts, so the feed shows one as "Saved". */
 const WISHLIST = [
   ['Cabernet Sauvignon', 'Pellharrow', 2019, 'Red', 'Cabernet Sauvignon', 'Napa Valley, California', 72, 0, 0.1, { status: 'wishlist', tried_on: null }],
-  ['Pinot Noir Bannockburn', 'Tarnfeather', 2020, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 44, 0, 2, { status: 'wishlist', tried_on: null }],
+  ['Pinot Noir', 'Tarnfeather', 2020, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 44, 0, 2, { status: 'wishlist', tried_on: null }],
 ]
 
 /** The wine list that was "photographed", in the shape scan-menu returns: these five fields and nothing else. */
@@ -140,9 +143,9 @@ export const MENU = [
   { vintage: '2021', winery: 'Finca Olvarenda', name: 'Malbec', price: '$48', description: 'Mendoza' },
   { vintage: '2020', winery: 'Quinta do Sarilhal', name: 'Douro Reserva', price: '$58', description: 'Touriga Nacional, Douro' },
 ]
-/** One free scan was used before this one, so three of the five are left after it. */
+/** One scan is counted as used. SCANS_LEFT is what the Pro account's wine list scan answers with: one of the month's 30 gone. */
 const SCANS_USED = 1
-export const SCANS_LEFT = 3
+export const SCANS_LEFT = 29
 
 /** [reactor, index in FRIEND_WINES, reaction]. No 'cheers': its glasses stay the app's small unused button, not something a friend did (4+ rule for store images). */
 const REACTIONS = [

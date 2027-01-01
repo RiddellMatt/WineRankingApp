@@ -137,15 +137,18 @@ function decantiAppleLogo(): Plugin {
 function useHarnessEnv(): void {
   for (const name of Object.keys(process.env)) if (name.startsWith('VITE_')) delete process.env[name]
   Object.assign(process.env, HARNESS_ENV)
+  // Analytics is off without a key; the stand-in that takes its events needs one.
+  if (process.env.HARNESS_EVENTS === '1') process.env.VITE_POSTHOG_KEY = 'harness'
 }
 
-/** What a check can ask for and a browser can't do: a store that sells, the phone's own tab bar, and a phone with a sign-in browser. */
+/** What a check can ask for and a browser can't do: a store that sells, the phone's own tab bar, a phone with a sign-in browser, and analytics events it can read. */
 function harnessStandIns() {
   const standIn = (find: RegExp, file: string) => ({ find, replacement: fileURLToPath(new URL(`./scripts/harness/${file}`, import.meta.url)) })
   return [
     ...(process.env.HARNESS_STORE === '1' ? [standIn(/^\.\.?\/(lib\/)?revenueCat$/, 'store.ts')] : []),
     ...(process.env.HARNESS_TAB_BAR === '1' ? [standIn(/^\.\.?\/(lib\/)?nativeTabBar$/, 'tabBar.ts')] : []),
     ...(process.env.HARNESS_PHONE === '1' ? [standIn(/^(\.\.?\/(lib\/)?platform|@capacitor\/(app|browser)|@capacitor-community\/admob)$/, 'phone.ts')] : []),
+    ...(process.env.HARNESS_EVENTS === '1' ? [standIn(/^posthog-js$/, 'posthog.ts')] : []),
   ]
 }
 

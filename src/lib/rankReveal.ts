@@ -46,6 +46,18 @@ export function rankPlacement(
   }
 }
 
+/** True when a tried wine that was saved without a score now has its first one. */
+export function isFirstScore(before: readonly Wine[], saved: Wine, pref: RankingPreference): boolean {
+  const previous = before.find((wine) => wine.id === saved.id)
+  return (
+    previous != null &&
+    previous.status !== 'wishlist' &&
+    saved.status !== 'wishlist' &&
+    compositeScore(previous, pref) <= 0 &&
+    compositeScore(saved, pref) > 0
+  )
+}
+
 /** One line that says what the place means. */
 export function rankHeadline(placement: RankPlacement): string {
   const { rank, total, newTop } = placement

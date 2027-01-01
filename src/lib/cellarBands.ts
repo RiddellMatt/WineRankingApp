@@ -15,6 +15,13 @@ const MIN_PER_BAND = 3
 /** Letters an accent can't be taken off, filed where the list's order puts them. */
 const FILED_UNDER: Record<string, string> = { Æ: 'A', Ø: 'O', Œ: 'O', Ł: 'L', Đ: 'D', ß: 'S' }
 
+/** The heading a score goes under, in every list ordered by score. */
+export function scoreBand(score: number): string {
+  if (score <= 0) return 'Not rated yet'
+  if (score >= 9) return '9 and up'
+  return score < 5 ? 'Under 5' : `In the ${Math.floor(score)}s`
+}
+
 function bandLabel(wine: Wine, sort: SortKey, preference: RankingPreference): string {
   switch (sort) {
     case 'name': {
@@ -34,12 +41,8 @@ function bandLabel(wine: Wine, sort: SortKey, preference: RankingPreference): st
     }
     case 'addedAt':
       return `Added ${new Date(wine.addedAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`
-    default: {
-      const score = compositeScore(wine, preference)
-      if (score <= 0) return 'Not rated yet'
-      if (score >= 9) return '9 and up'
-      return score < 5 ? 'Under 5' : `In the ${Math.floor(score)}s`
-    }
+    default:
+      return scoreBand(compositeScore(wine, preference))
   }
 }
 

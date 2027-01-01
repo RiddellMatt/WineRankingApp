@@ -3,7 +3,6 @@ import { useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { REPORT_REASONS, submitReport, type ReportReason } from '../lib/reportsDb'
-import { IconEllipsis } from './icons/UiIcons'
 import { CloseButton } from './CloseButton'
 
 interface Props {
@@ -13,46 +12,7 @@ interface Props {
   onClose: () => void
 }
 
-export function ReportControl({
-  targetUserId,
-  targetName,
-  wineId,
-  variant = 'text',
-}: {
-  targetUserId: string
-  targetName: string
-  wineId?: string
-  /** icon: a quiet "more" button for rows that already have a main action. */
-  variant?: 'text' | 'icon'
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button
-        type="button"
-        className={variant === 'icon' ? 'icon-btn report-icon-btn' : 'link-btn'}
-        aria-label={variant === 'icon' ? `Report ${targetName}` : undefined}
-        title={variant === 'icon' ? 'Report' : undefined}
-        onClick={(event) => {
-          event.stopPropagation()
-          setOpen(true)
-        }}
-      >
-        {variant === 'icon' ? <IconEllipsis /> : 'Report'}
-      </button>
-      {open && (
-        <ReportSheet
-          targetUserId={targetUserId}
-          targetName={targetName}
-          wineId={wineId}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </>
-  )
-}
-
-function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props) {
+export function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props) {
   const exit = useDialogExit(onClose)
   const [reason, setReason] = useState<ReportReason | ''>('')
   const [note, setNote] = useState('')

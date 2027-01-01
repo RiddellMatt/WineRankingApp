@@ -13,31 +13,37 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#1067](https://github.com/RiddellMatt/WineRankingApp/pull/1067): Reports: a private place to hold reported files as evidence (#828)
+- [ ] [#1078](https://github.com/RiddellMatt/WineRankingApp/pull/1078): Email sign-up: only a password set after the address is confirmed opens the account (#1049)
+- [ ] [#1079](https://github.com/RiddellMatt/WineRankingApp/pull/1079): Delete a guest account 30 days after its wines moved to another account (#1030)
+- [ ] [#1087](https://github.com/RiddellMatt/WineRankingApp/pull/1087): Import: say which wines are saved as Red, that bottle counts stay out, and the way on from letter grades (#998, Part A)
 
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
 1. [Say whether a Google Play listing exists](#store-screenshots-514). The store pictures are checked; uploading them waits for the release build.
+2. Before launch: [go through the points kept off GitHub](#points-kept-off-github-to-go-through-with-claude), in a new chat.
 
 **In your phone's browser or mail**
 
-2. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
-3. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
-4. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30; they say 2 to 3 business days.
+3. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
+4. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
+5. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30; they say 2 to 3 business days.
 
-**In the app, on the current TestFlight build** (131, 2026-12-29; from `9345655a`)
+**In the app, on the current TestFlight build** (132, 2027-01-01; from `cfd4a460`)
 
-5. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
-6. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-7. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
+6. [The new screens on build 132](#the-new-screens-on-your-iphone-build-132): Cellar, wine details, Add, a menu scan, Social, Passport and Stats. About 10 minutes.
+7. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
+8. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+9. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
-1. The D-U-N-S number arrived on 2026-12-31: [ask Apple to convert the account, then open the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
-2. Before launch, free: [register Decanti with NCMEC's CyberTipline](#email-alert-for-user-reports-617) (step 7).
-3. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
-4. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
+1. Before launch: [set up the private place for reported files](#private-place-for-reported-files-828). Start by saving its secret in Supabase, then tell Claude in a new chat.
+2. The D-U-N-S number arrived on 2026-12-31: [ask Apple to convert the account, then open the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
+3. Before launch, free: [register Decanti with NCMEC's CyberTipline](#email-alert-for-user-reports-617) (step 7).
+4. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
+5. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
 
 ### Waiting for the next TestFlight build
 
@@ -53,6 +59,49 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ## To do
 
+### The new screens on your iPhone (build 132)
+
+- [ ] **Look at the redesigned screens in TestFlight build 132** (2027-01-01, #1013 to #1018, from the night shift of 2026-12-31). About 10 minutes.
+  1. Cellar: scroll fast, then slowly. The search bar and the score headings stay put, with no wine showing through.
+  2. Wine details: open a wine from deep in the list and scroll up and down quickly. The sheet never ends too high, with its title under the clock (#1044).
+  3. Add: tap the red button under Label, Menu and Shelf. The camera opens straight away, with no menu first.
+  4. Menu scan: the waiting screen is solid, with no tab bar or ad showing. Then tap a few wines: each opens in place and the list doesn't jump.
+  5. Social: tap "…" on the last post above the tab bar. The whole menu shows.
+  6. Passport: the stamps show flags, and a swipe from the left edge goes back to Profile.
+  7. Stats: see [its own item](#the-new-stats-screen-on-your-iphone-994).
+
+  Tell Claude what looks wrong; a screenshot helps. Why: they were checked in a browser at both iPhone sizes, never on a real phone.
+
+### Points kept off GitHub, to go through with Claude
+
+- [ ] **Go through the points kept off GitHub** (2027-01-01, from the day shift of 2026-12-31, 7:10pm ET). They are in [that shift's chat](https://claude.ai/code/session_018BtSFURnFLuZZAvuaUQR6X), in the long reply that lists what waits on you, under "Private, not on GitHub". Open a new chat, paste that section, and ask Claude to help you decide on the first one and fix the rest. Why: the first needs your decision before launch, and this repo is public, so the details aren't written here.
+
+### Private place for reported files (#828)
+
+Added 2027-01-01 by the day shift of 2026-12-31, 7:10pm ET (issue #828, pull request #1067). Required before launch: the law asks that what we report to NCMEC is kept for a year where only people who need it can open it. The database change is live and checked since 2027-01-01 and nothing uses it yet. The order matters: the secret before the merge, because the merge publishes the privacy sentence.
+
+- [ ] **1. Save the function's secret** (2026-12-31, #828). Let your password manager make a password of 40 letters and digits, and keep it there as "Decanti hold-evidence". Then Supabase > Edge Functions > Secrets > add `HOLD_EVIDENCE_SECRET` with that value. Never paste it in chat. Why: without it, or with one under 32 characters, the function refuses every call.
+- [ ] **2. Read the new privacy sentence** (2026-12-31, #828), at https://decantiwine.com/privacy.html under "How long we keep it": "If we report content to NCMEC, we keep a copy of it and related account details for 1 year in a restricted store, even if the account or content is deleted." It goes live when the pull request merges (until then it is in the pull request), so say so before the merge if you want other words. Why: it is a public promise.
+- [ ] **3. Merge, then deploy** (2026-12-31, #828). Reply "the evidence secret is saved, merge and deploy #1067" in a new chat. Claude brings the pull request up to date with `main`, merges it, deploys `hold-evidence` straight after in the same chat, and reports the version. Why: from the merge on, the privacy policy promises a store that only works once the function is live.
+- [ ] **4. Test it with harmless files** (2026-12-31, #828), on the test account only, about 10 minutes.
+  1. In Supabase > SQL Editor, run this and copy the ID it prints. You also get the usual report email.
+
+     ```sql
+     insert into public.user_reports (reporter_id, target_user_id, reason, note)
+     select r.id, t.id, 'other', 'evidence test, harmless' from auth.users r, auth.users t
+     where r.email = 'testdecanti+free@gmail.com' and t.email = 'testdecanti@gmail.com'
+     returning id, target_user_id;
+     ```
+
+  2. Storage > `wine-photos` > the folder named with the `target_user_id` it printed (create it if it isn't there): upload any harmless picture as `evidence-test.jpg`.
+  3. Edge Functions > `hold-evidence` > Test: method POST, header `x-evidence-secret` with the secret, body `{"report_id": "THE ID", "remove": ["wine-photos/THE TARGET_USER_ID/evidence-test.jpg"]}`. If that page has no place for a header, stop and tell Claude.
+  4. Expect `"ok": true` and `"removed": 1`. Send Claude the answer: it holds counts only. `"ok": false` with only `missing` above zero, and `"run_again": false`, is fine here too: it means a wine on the test account names a photo that no longer exists. Look yourself that `evidence-test.jpg` is gone from `wine-photos` and that `evidence` has a folder named with the report ID.
+  5. Run the same once more: the same answer again.
+  6. Clean up: delete that folder in Storage > `evidence`, and the row in Table Editor > `user_reports`.
+
+  Why: it has run against a local copy of Supabase, never against the real one.
+- [ ] **5. Check two-factor sign-in on your Supabase login** (2026-12-31, #828). Supabase > your picture > Account preferences > Security: an authenticator app should be listed. If not, add one. Check too that nobody else is a member of the organization. Why: whoever can open the dashboard can open the evidence.
+
 ### Email sign-up, before Confirm email goes on (#931)
 
 - [x] **Resend: turn off tracking and check the plan** (2026-12-30, #931, night shift). About 3 minutes. Resend → Domains → your domain: turn off click tracking and open tracking. Then check which plan you're on: the free one allows 100 emails a day, which is enough for testing but may not be for launch day. Why: tracking can break the links and codes in sign-in emails, and past the limit people can't sign up by email or reset a password. **Done 2026-12-30:** click and open tracking are both off (Matt). The plan is the free one: 3,000 emails a month and 100 a day, with no card on file.
@@ -62,7 +111,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### The new Stats screen on your iPhone (#994)
 
-- [ ] **Look at Stats in the next TestFlight build** (2026-12-30, PR #1005). About 2 minutes, in a build made after 2026-12-30.
+- [ ] **Look at Stats in TestFlight build 132** (2026-12-30, PR #1005). About 2 minutes.
   1. Open Profile, then Stats, with your own cellar.
   2. Check that the headline matches the numbers under it, the dots are easy to read, and tapping best value and biggest splurge opens their lists.
   Why: it was checked in a browser at both iPhone sizes, never on a real phone, and some of your averages will differ from the old screen.
@@ -77,6 +126,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Delete a throwaway branch (#648)
 
 - [ ] **Delete the branch `claude/648-negative-throwaway` on GitHub** (2026-12-28, day shift, #648). On the repository's Branches page, find it and press the bin. It holds one commit that breaks the app on purpose (the save wait set to 14 seconds) for the simulator run that had to fail; the run is done and a session can't delete branches from here. Can wait. Why: nobody should ever build or merge from it.
+- [ ] **Delete the branch `claude/debug-name-load-556` as well** (2027-01-01, night shift of 2026-12-31, #556). Same page, same button. It only added logging to find out why a test failed. Can wait. Why: it is never to be merged.
 
 ### Email alert for user reports (#617)
 

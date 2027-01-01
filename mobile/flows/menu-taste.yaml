@@ -11,6 +11,25 @@ appId: com.northline.decanti
 # screen holds, so momentum can't carry it past. The list ends above the note
 # "Your cellar is saved on this phone only." (builds with no server), so one
 # more short swipe takes the target clear of that edge and the tab bar.
+# A tap on a wine's name opens it in place, with its buttons (#1017).
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "2018 Harrow Gate.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "2018 Harrow Gate.*"
+- waitForAnimationToEnd:
+    timeout: 2000
 - repeat:
     times: 25
     while:
