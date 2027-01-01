@@ -27,6 +27,9 @@ export interface FinderFacts {
   online: boolean
 }
 
+/** Why Shelf is locked. In the frame, or under its buttons while the frame has no words. */
+export const SHELF_NEEDS_PRO_LINE = 'No free AI scans left. Pro includes shelf scans.'
+
 /** The free plan has no room for this wine, or no AI scan for this shelf: the button goes to Pro and not to the camera. */
 export function finderLocked({ mode, wish, cellarFull, wishlistFull, shelfNeedsPro }: Pick<FinderFacts, 'mode' | 'wish' | 'cellarFull' | 'wishlistFull' | 'shelfNeedsPro'>): boolean {
   if (mode === 'shelf') return shelfNeedsPro
@@ -62,7 +65,7 @@ export function finderCopy(facts: FinderFacts): { title: string; detail: string 
     return { title: 'Point at a label', detail: 'Decanti fills it in. You give it a score.' }
   }
   const title = mode === 'menu' ? 'Which one should you order?' : 'Which one should you buy?'
-  if (mode === 'shelf' && shelfNeedsPro) return { title, detail: 'No free AI scans left. Pro includes shelf scans.' }
+  if (mode === 'shelf' && shelfNeedsPro) return { title, detail: SHELF_NEEDS_PRO_LINE }
   if (mode === 'shelf' && !shelfReady) return { title, detail: 'Reading a shelf takes an AI scan.' }
   if (!rated && !quiz && cellarKnown) return { title, detail: 'Rate a few wines first for picks tailored to you.' }
   const by = rated || !quiz ? 'your scores' : 'your quiz answers'

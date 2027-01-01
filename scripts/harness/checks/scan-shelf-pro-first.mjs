@@ -1,16 +1,26 @@
 import assert from 'node:assert/strict'
 import { assertClearOfTabBar, finishSignIn, pageErrors } from '../index.mjs'
-import { APPLE, cardFaults, CHECKING, failNextList, holdStoreChecks, isPro, later, looks, planServer, SAVED, saveSheet, scanCard, scanCounter, scanMenuPhoto, startSignIn, tap, withApp } from '../check-helpers.mjs'
+import { APPLE, cardFaults, CHECKING, DOWN, failNextList, holdReads, holdStoreChecks, isPro, later, looks, planServer, SAVED, saveSheet, scanCard, scanCounter, scanMenuPhoto, startSignIn, tap, withApp } from '../check-helpers.mjs'
 
 export const name = 'scan: with no free AI scan left, every way to a new shelf photo opens the Pro sheet before the camera; labels, menus, Pro and a count not known yet still get the camera (#1070)'
 
 const LIST = [{ name: 'Plain Creek Pinot Noir', vintage: '2021', price: '$48' }, { name: 'Orchard Bend Malbec', vintage: '2020', price: '$39' }]
 const wines = (_, remaining) => ({ wines: LIST, remaining })
 const COUNT = 'HEAD /rest/v1/menu_scan_usage'
-const DOWN = { status: 500, body: { message: 'down' } }
 const used = (count) => ({ status: 200, headers: { 'content-range': `*/${count}` }, body: '' })
 const LINE = 'No free AI scans left. Pro includes shelf scans.'
 const CAMERA = 'Scan a shop shelf'
+const OLD_LINE = 'Upgrade for more AI menu and shelf scans.'
+/** Analytics is on, so that what a tap records can be counted. */
+const app = (options, run) => withApp({ ...options, events: true }, run)
+const paywalls = (page) => page.evaluate(() => window.harnessEvents.filter((event) => event.name === 'paywall_viewed').map((event) => event.props.source))
+/** How often the Add tab says these words. */
+const said = async (page, words) => (await onPage(page)).split(words).length - 1
+/** Shelf is locked and the page says why once, without the older way to Pro under it. */
+async function saysWhyOnce(page, where) {
+  assert.equal(await page.locator('.scan-hub').getByText(LINE).count(), 1, `${where}: the line, once`)
+  assert.equal(await said(page, OLD_LINE), 0, `${where}: no second offer`)
+}
 
 const openAdd = async (page) => {
   await page.locator('.tabs-dock button, [aria-label="Tab bar"] button').filter({ hasText: 'Add' }).first().evaluate((each) => each.click())
@@ -40,11 +50,13 @@ async function opensPro(page, buttons, where) {
   page.on('filechooser', count)
   const before = await onPage(page)
   for (const button of [...buttons, ...buttons]) {
+    const seen = (await paywalls(page)).length
     await button.click()
     await sheet(page).waitFor({ timeout: 5000 })
     assert.equal(await sheet(page).locator('#pro-paywall-title').innerText(), 'Pick the right bottle in the shop', where)
     await later(300)
     assert.equal(await page.locator('.ai-consent-sheet').count(), 0, `${where}: no consent question`)
+    assert.deepEqual((await paywalls(page)).slice(seen), ['shelf_scan'], `${where}: one paywall_viewed for the opening`)
     await closeSheet(page)
     assert.equal(await onPage(page), before, `${where}: the page is as it was`)
   }
@@ -56,6 +68,7 @@ async function locked(page, where) {
   await finder(page, 'Go Pro').waitFor({ timeout: 8000 })
   assert.equal(await page.locator('.finder-shutter.is-locked').count(), 1, where)
   assert.equal(await page.locator('.finder-words p').innerText(), LINE, where)
+  await saysWhyOnce(page, where)
 }
 const shot = async (page, what) => {
   if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/1070-${what}.png` })
@@ -67,7 +80,7 @@ export const check = async () => {
     ...looks.map((look) => async () => {
       const account = look.theme === 'red' ? 'guest' : 'free'
       const where = `${account}, ${Object.values(look).join(' ')}`
-      await withApp({ account, ...look, tabBar: 'ios', aiScan: 'unset', routes: { [COUNT]: () => used(account === 'guest' ? 2 : 5) } }, async (page) => {
+      await app({ account, ...look, tabBar: 'ios', aiScan: 'unset', routes: { [COUNT]: () => used(account === 'guest' ? 2 : 5) } }, async (page) => {
         await openAdd(page)
         await mode(page, 'Shelf')
         await locked(page, where)
@@ -95,12 +108,13 @@ export const check = async () => {
     // 2, 3: the last scan was a shelf. Its results stay, and both ways to more of it open the sheet.
     async () => {
       const server = scanCounter({ used: 4, answer: wines })
-      await withApp({ account: 'free', tabBar: 'ios', routes: server.routes }, async (page) => {
+      await app({ account: 'free', tabBar: 'ios', routes: server.routes }, async (page) => {
         await scanMenuPhoto(page, 'shelf')
         await page.getByText('2 wines on this shelf').waitFor()
         await later(500)
         await shot(page, 'results')
         const more = ['Scan again', 'Add another photo'].map((label) => page.getByRole('button', { name: label }))
+        await saysWhyOnce(page, 'shelf results')
         await opensPro(page, [...more, finder(page, 'Go Pro')], 'shelf results')
         assert.equal(await page.locator('.menu-result').count(), 2)
         assert.equal(server.scans, 1)
@@ -110,12 +124,13 @@ export const check = async () => {
     // 2, 3: a failed shelf card's button for another photo.
     async () => {
       const server = scanCounter({ used: 4, answer: () => ({ wines: [], remaining: 0 }) })
-      await withApp({ account: 'free', tabBar: 'ios', routes: server.routes }, async (page) => {
+      await app({ account: 'free', tabBar: 'ios', routes: server.routes }, async (page) => {
         await scanMenuPhoto(page, 'shelf')
         const another = scanCard(page).getByRole('button', { name: 'Try another photo' })
         await another.waitFor()
         await later(500)
         await shot(page, 'failed-card')
+        await saysWhyOnce(page, 'failed shelf card')
         await opensPro(page, [another], 'failed shelf card')
         assert.match(await scanCard(page).innerText(), /Couldn't read any labels/)
       })
@@ -124,15 +139,22 @@ export const check = async () => {
     // 5: after a menu, Scan again asks for a photo and reads it on the phone, while the shelf is locked.
     async () => {
       const server = scanCounter({ used: 4, answer: wines })
-      await withApp({ account: 'free', routes: server.routes }, async (page) => {
+      await app({ account: 'free', routes: server.routes }, async (page) => {
         await scanMenuPhoto(page, 'menu')
         await page.getByText('2 wines on this menu').waitFor()
         await picks(page, page.getByRole('button', { name: 'Scan again' }), 'photos', 'menu results')
         await scanMenuPhoto(page, 'menu')
         await page.locator('.menu-result').filter({ hasText: 'Both Ridge' }).waitFor({ timeout: 60_000 })
         assert.deepEqual([server.scans, await sheet(page).count()], [1, 0], 'the free scan on the phone')
+        assert.equal(await said(page, OLD_LINE), 1, 'menu results')
         await mode(page, 'Shelf')
+        await saysWhyOnce(page, 'shelf over menu results')
         await opensPro(page, [finder(page, 'Go Pro')], 'shelf over menu results')
+        // Menu and Label are as they were.
+        await mode(page, 'Menu')
+        assert.deepEqual([await said(page, OLD_LINE), await said(page, LINE)], [1, 0], 'back on Menu')
+        await mode(page, 'Label')
+        assert.deepEqual([await said(page, OLD_LINE), await said(page, LINE)], [1, 0], 'on Label')
       })
     },
 
@@ -140,7 +162,7 @@ export const check = async () => {
     async () => {
       const held = Promise.withResolvers()
       let count = used(5)
-      await withApp({ account: 'free', routes: { [COUNT]: () => count } }, async (page) => {
+      await app({ account: 'free', routes: { [COUNT]: () => count } }, async (page) => {
         count = held.promise
         await page.reload()
         await page.locator('.wine-list').first().waitFor()
@@ -156,7 +178,7 @@ export const check = async () => {
     // 6: couldn't be read. The server refuses the photo, as before, and from then on it is known.
     async () => {
       const refused = { status: 403, body: { error: "You've used your free AI scans.", code: 'pro_required', remaining: 0 } }
-      await withApp({ account: 'free', routes: { [COUNT]: () => DOWN, 'POST /functions/v1/scan-menu': () => refused } }, async (page) => {
+      await app({ account: 'free', routes: { [COUNT]: () => DOWN, 'POST /functions/v1/scan-menu': () => refused } }, async (page) => {
         await openAdd(page)
         await mode(page, 'Shelf')
         const chooser = await picks(page, finder(page, CAMERA), 'camera', 'count not read')
@@ -164,13 +186,49 @@ export const check = async () => {
         await sheet(page).waitFor()
         await closeSheet(page)
         assert.match(await scanCard(page).innerText(), /No free AI scans left/)
+        // The card says it, so the page doesn't say it again.
+        assert.deepEqual([await said(page, 'No free AI scans left'), await said(page, OLD_LINE)], [1, 0], 'refusal card')
         await opensPro(page, [finder(page, 'Go Pro')], 'after the refusal')
+      })
+    },
+
+    // 6: the plan isn't known yet. The camera opens, as for an unknown count, and the lock comes with the answer.
+    async () => {
+      const server = planServer('free')
+      const held = holdReads(server)
+      await app({ account: 'free', routes: { ...server.routes, [COUNT]: () => used(5) } }, async (page) => {
+        held.at(1)
+        await page.reload()
+        await held.asked
+        await page.locator('.tabs-dock').waitFor()
+        await openAdd(page)
+        await mode(page, 'Shelf')
+        await later(1000)
+        assert.equal(await page.locator('.finder-shutter.is-locked').count(), 0, 'plan on its way')
+        await picks(page, finder(page, CAMERA), 'camera', 'plan on its way')
+        await picks(page, finder(page, 'Photos'), 'photos', 'plan on its way')
+        await held.release()
+        await locked(page, 'the plan came')
+        await opensPro(page, [finder(page, 'Go Pro')], 'the plan came')
+      })
+    },
+    // 6: the plan couldn't be read and none is saved on the phone: a Pro member on a new phone isn't locked out.
+    async () => {
+      const server = planServer('pro')
+      server.down = DOWN
+      await app({ account: 'pro', routes: { ...server.routes, [COUNT]: () => used(5) } }, async (page) => {
+        await openAdd(page)
+        await mode(page, 'Shelf')
+        await later(1500)
+        assert.equal(await page.locator('.finder-shutter.is-locked').count(), 0, 'plan not read')
+        await picks(page, finder(page, CAMERA), 'camera', 'plan not read')
+        await picks(page, finder(page, 'Photos'), 'photos', 'plan not read')
       })
     },
 
     // 7: Pro with none left this month, and a free account with one left.
     ...[['pro', 99], ['free', 4]].map(([account, count]) => async () => {
-      await withApp({ account, routes: { [COUNT]: () => used(count) } }, async (page) => {
+      await app({ account, routes: { [COUNT]: () => used(count) } }, async (page) => {
         await openAdd(page)
         await mode(page, 'Shelf')
         await later(1000)
@@ -182,7 +240,7 @@ export const check = async () => {
     // 8: a scan that waits to be given back: no lock, and the next photo asks for it back first.
     async () => {
       const server = scanCounter({ used: 4, answer: wines, asks: (n) => (n === 1 ? DOWN : undefined) })
-      await withApp({ account: 'free', routes: server.routes }, async (page) => {
+      await app({ account: 'free', routes: server.routes }, async (page) => {
         await failNextList(page)
         await scanMenuPhoto(page, 'shelf')
         await scanCard(page).getByText(CHECKING).waitFor()
@@ -198,7 +256,7 @@ export const check = async () => {
     ...[true, false].map((read) => async () => {
       const where = `saved, count ${read ? 'read' : 'not read'}`
       let count = used(2)
-      await withApp({ account: 'guest', phone: 'ios', tabBar: 'ios', routes: { [COUNT]: () => count } }, async (page) => {
+      await app({ account: 'guest', phone: 'ios', tabBar: 'ios', routes: { [COUNT]: () => count } }, async (page) => {
         await openAdd(page)
         await mode(page, 'Shelf')
         await locked(page, where)
@@ -220,7 +278,7 @@ export const check = async () => {
     // 10: Pro from the sheet. The lock goes, and the next tap is the camera.
     async () => {
       const plan = planServer('free')
-      await withApp({ account: 'free', store: true, routes: plan.routes }, async (page) => {
+      await app({ account: 'free', store: true, routes: plan.routes }, async (page) => {
         await holdStoreChecks(page)
         await openAdd(page)
         await mode(page, 'Shelf')
@@ -236,7 +294,7 @@ export const check = async () => {
 
     // 11: no signal. Known to be 0: the sheet, without an error. Not known: the camera, then the offline message.
     async () => {
-      await withApp({ account: 'free', tabBar: 'ios' }, async (page) => {
+      await app({ account: 'free', tabBar: 'ios' }, async (page) => {
         await openAdd(page)
         await mode(page, 'Shelf')
         await locked(page, 'online')
@@ -250,7 +308,7 @@ export const check = async () => {
       })
     },
     async () => {
-      await withApp({ account: 'free', offline: true }, async (page) => {
+      await app({ account: 'free', offline: true }, async (page) => {
         await openAdd(page)
         await mode(page, 'Shelf')
         const chooser = await picks(page, finder(page, CAMERA), 'camera', 'offline, count not known')

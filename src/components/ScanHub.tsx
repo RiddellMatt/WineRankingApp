@@ -8,6 +8,7 @@ import { menuScanSession } from '../lib/menuScanSession'
 import { useOnline } from '../lib/useOnline'
 import { compositeScore } from '../lib/ranking'
 import { finderCopy, finderLocked, type FinderMode } from '../lib/viewfinderCopy'
+import { planIsKnown } from '../pro'
 import type { RankingPreference, Wine, WineDraft } from '../types'
 import type { TastePrior } from '../lib/tasteQuiz'
 import type { FriendWine } from '../lib/friendRatings'
@@ -92,8 +93,8 @@ export function ScanHub({
     cellarFull,
     wishlistFull,
     shelfReady: signedIn && cloudConfigured && (pro || freeScans !== 0),
-    // Not while the count is unknown, or a scan may still be given back: then the scan itself finds out.
-    shelfNeedsPro: signedIn && !pro && freeScans === 0 && !returnPending,
+    // Not while the plan or the count is unknown, or a scan may still be given back: then the scan itself finds out.
+    shelfNeedsPro: signedIn && !pro && userId !== undefined && planIsKnown(userId) && freeScans === 0 && !returnPending,
   }
   const locked = finderLocked(facts)
   const words = finderCopy(facts)
@@ -129,6 +130,7 @@ export function ScanHub({
           />
         )}
         goProShown={locked}
+        shelfLocked={locked && mode === 'shelf'}
         shelfNeedsPro={facts.shelfNeedsPro}
         wines={wines}
         cellarSource={cellarSource}
