@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { SECOND_USER_ID, USER_ID } from '../backend.mjs'
 import { finishSignIn } from '../index.mjs'
-import { deleteWine, fillEmail, later, savedUser, saveWine, scanCard, scanMenuPhoto, submit, tab, withApp } from '../check-helpers.mjs'
+import { deleteWine, fillEmail, later, openResult, savedUser, saveWine, scanCard, scanMenuPhoto, submit, tab, withApp } from '../check-helpers.mjs'
 
 export const name = 'a menu or shelf scan is kept while another tab shows: results, cards, place on the page, a scan still running and a failure; never for another account (#695)'
 
@@ -46,10 +46,16 @@ const card = (page, title) => page.locator('.menu-result').filter({ hasText: tit
 const button = (page, words) => page.getByRole('button', { name: words, exact: true })
 const overlay = (page) => page.locator('.scan-pour-overlay')
 const topOf = (page) => page.locator('.menu-results-header').evaluate((el) => Math.round(el.getBoundingClientRect().top - document.querySelector('.content').getBoundingClientRect().top))
-/** All of the scan's words, which sliders are open, and where the page is. */
+/** New results are brought to their header, or as near as the page can go when all that follows is shorter than the screen. */
+const atHeader = async (page, why) => {
+  const atEnd = await page.locator('.content').evaluate((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 1)
+  const top = await topOf(page)
+  assert.ok(Math.abs(top) < 60 || (atEnd && top > 0), `${why}: the header is at ${top}`)
+}
+/** All of the scan's words, which wines and sliders are open, and where the page is. */
 const seen = async (page) => ({
   words: await page.locator('.menu-scan').innerText(),
-  open: await page.locator('.menu-taste-toggle').evaluateAll((toggles) => toggles.map((toggle) => toggle.getAttribute('aria-expanded'))),
+  open: await page.locator('.menu-open, .menu-taste-toggle').evaluateAll((toggles) => toggles.map((toggle) => toggle.getAttribute('aria-expanded'))),
   at: await page.locator('.content').evaluate((el) => Math.round(el.scrollTop)),
 })
 const shot = async (page, what, look) => {
@@ -71,15 +77,17 @@ export const check = async () => {
         await scanMenuPhoto(page, 'menu')
         await results(page, LIST.length)
         await later(600)
-        assert.ok(Math.abs(await topOf(page)) < 60, 'new results open at their header')
+        await atHeader(page, 'new results open at their header')
         const saved = card(page, 'Pinot Noir')
+        await openResult(saved)
         await saved.locator('.menu-taste-toggle').click()
         await saved.getByRole('button', { name: 'Save to try' }).click()
         await saved.getByRole('button', { name: 'Saved to try' }).waitFor()
         await card(page, 'Malbec').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
         await later(500)
         const before = await seen(page)
-        assert.ok(before.at > 200 && before.open.includes('true'))
+        assert.ok(before.at > 200)
+        assert.equal(before.open.filter((open) => open === 'true').length, 2, 'the walk needs one wine open, and its sliders')
         assert.match(before.words, /28 AI scans left this month/)
         await shot(page, 'before', look)
         for (const other of ['Cellar', 'Stats', 'Social', 'More']) {
@@ -104,7 +112,7 @@ export const check = async () => {
         assert.ok((await topOf(page)) >= 0, 'and is shown from its header')
       })
     }),
-    // 4: nothing in the cellar, and cards in their narrow layout: large text, or a 360 wide phone. A slip adds up over returns.
+    // 4: nothing in the cellar, and rows with little room, one of them open: large text, or a 360 wide phone. A slip adds up over returns.
     ...[['375x667', 115], ['375x667', 135], ['430x932', 150], ['360x780', 100]].map(([size, textScale]) => async () => {
       const [width, height] = size.split('x').map(Number)
       const scan = scans(FOUND(LIST))
@@ -116,7 +124,8 @@ export const check = async () => {
         await scanMenuPhoto(page, 'menu')
         await results(page, LIST.length)
         await later(600)
-        assert.equal(await page.locator('.menu-result.is-tight.is-unranked').count(), LIST.length, 'the walk needs narrow, unranked cards')
+        assert.equal(await page.locator('.menu-result.is-unranked').count(), LIST.length, 'the walk needs unranked wines')
+        await openResult(card(page, 'Pinot Noir'))
         await card(page, 'Merlot').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
         await later(500)
         const before = await seen(page)
@@ -152,7 +161,7 @@ export const check = async () => {
         await results(page, LIST.length)
         await later(600)
         assert.equal(await overlay(page).count(), 0)
-        assert.ok(Math.abs(await topOf(page)) < 60, 'results not seen yet open at their header')
+        await atHeader(page, 'results not seen yet open at their header')
         assert.match(await page.locator('.menu-scan-quota').innerText(), /^2 free AI scans left/)
         assert.equal(scan.asked, 1, 'one request')
         await shot(page, 'landed', look)
@@ -286,6 +295,7 @@ export const check = async () => {
       await withApp({ account: 'pro', ...plain, routes: scan.routes }, async (page) => {
         await scanMenuPhoto(page, 'menu')
         await results(page, LIST.length)
+        await openResult(card(page, 'Syrah'))
         const add = card(page, 'Syrah').getByRole('button', { name: 'Add to cellar' })
         await add.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
         await later(500)
@@ -332,6 +342,7 @@ export const check = async () => {
         await results(page, 3)
         const form = page.locator('.wine-form-modal')
         for (const title of ['Plain Creek Pinot Noir', 'Quiet Lane Reserve']) {
+          await openResult(card(page, title))
           await card(page, title).getByRole('button', { name: 'Save to try' }).click()
           if (title.startsWith('Quiet')) {
             await form.locator('.type-chips').getByText('Red', { exact: true }).click()
@@ -350,6 +361,7 @@ export const check = async () => {
           await back(page)
           assert.equal(await card(page, title).getByRole('button', { name: 'In your cellar' }).isDisabled(), true, title)
         }
+        await openResult(card(page, 'Sancerre'))
         assert.equal(await card(page, 'Sancerre').getByRole('button', { name: 'Add to cellar' }).count(), 1, 'the others are as they were')
         await shot(page, 'marked-tried', plain)
       })
@@ -361,13 +373,14 @@ export const check = async () => {
         await scanMenuPhoto(page, 'menu')
         await results(page, 4)
         const barolo = card(page, 'Barolo')
-        assert.match(await barolo.innerText(), /In your cellar — you rated it 9\.5[^]*In your cellar/)
+        await openResult(barolo)
+        assert.match(await barolo.innerText(), /You rated it 9\.5\/10[^]*In your cellar/)
         const order = await page.locator('.menu-line').allInnerTexts()
         await go(page, 'Cellar')
         await deleteWine(page, 'Barolo Riserva')
         await back(page)
         const now = await barolo.innerText()
-        assert.doesNotMatch(now, /In your cellar|Your score|you rated it/)
+        assert.doesNotMatch(now, /In your cellar|Your score|you rated it/i)
         assert.equal(await barolo.getByRole('button', { name: 'Add to cellar' }).isEnabled(), true)
         assert.deepEqual(await page.locator('.menu-line').allInnerTexts(), order)
         await barolo.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
@@ -403,6 +416,7 @@ export const check = async () => {
         await results(page, LIST.length)
         await page.locator('.menu-results-note .link-btn').click()
         await page.locator('.pro-paywall button', { hasText: 'Restore' }).evaluate((el) => el.click())
+        await openResult(page.locator('.menu-result').first())
         await page.locator('.menu-result').first().getByRole('button', { name: 'Save to try' }).waitFor()
         await page.locator('.pro-paywall').waitFor({ state: 'detached' })
         for (let trip = 0; trip < 2; trip++) {

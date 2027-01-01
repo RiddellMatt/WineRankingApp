@@ -15,17 +15,21 @@ interface Props {
   ratedVintage?: number
   /** One line under the score slider, whose track shows the same score as a hollow mark. */
   line?: boolean
+  /** On a scan result (#1017): a line of the wine's record with the hollow dot of a guess, not a box. */
+  plain?: boolean
+  /** What the guess rests on, in place of the usual words. */
+  basisLine?: string
 }
 
 /** A likely score out of 10, with what the guess rests on. */
-export function PredictedScore({ prediction, locked = false, onUpgrade, compact = false, ratedVintage, line = false }: Props) {
+export function PredictedScore({ prediction, locked = false, onUpgrade, compact = false, ratedVintage, line = false, plain = false, basisLine }: Props) {
   if (!prediction) return null
 
   if (locked && !prediction.fromQuiz) {
     return (
       <button
         type="button"
-        className={`predicted-score is-locked${compact ? ' is-compact' : ''}${line ? ' is-line' : ''}`}
+        className={`predicted-score is-locked${compact ? ' is-compact' : ''}${line ? ' is-line' : ''}${plain ? ' is-plain' : ''}`}
         onClick={(e) => {
           e.stopPropagation()
           onUpgrade?.()
@@ -49,7 +53,8 @@ export function PredictedScore({ prediction, locked = false, onUpgrade, compact 
   }
 
   return (
-    <p className={`predicted-score${compact ? ' is-compact' : ''}`}>
+    <p className={`predicted-score${compact ? ' is-compact' : ''}${plain ? ' is-plain' : ''}`}>
+      {plain && !prediction.alreadyRated && <span className="score-likely-mark" aria-hidden="true" />}
       <span className="predicted-score-value score-text" style={scoreTextStyle(prediction.score)}>
         {formatScore(prediction.score)}
       </span>
@@ -62,7 +67,7 @@ export function PredictedScore({ prediction, locked = false, onUpgrade, compact 
               : 'Your score for this one'}
         </span>
         {!prediction.alreadyRated && (
-          <span className="predicted-score-basis">Based on {prediction.basis}</span>
+          <span className="predicted-score-basis">{basisLine ?? `Based on ${prediction.basis}`}</span>
         )}
       </span>
     </p>

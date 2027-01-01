@@ -2,8 +2,8 @@
  * Replays the `first-run`, `menu-scan` and stand-in server (`# server: yes`, #648) simulator flows in Chromium at
  * the iPhone SE's size: a real screenshot build, a stand-in for the phone's file
  * plugin and tab bar, and the app's real OCR on the real sample picture. The
- * evidence each flow needs is read from its .yaml, except for a save on the sample
- * menu, a part of `menu-prices`. Chromium is not a phone: it
+ * evidence each flow needs is read from its .yaml, except on the sample menu, where
+ * it replays a part of `menu-prices` and of `menu-cards`. Chromium is not a phone: it
  * can't show the iOS photo picker or WebKit. Run by hand (needs Playwright):
  *
  *   node scripts/render-first-run.mjs [--out <folder>] [--flow <flow>] [--jobs <number>]
@@ -608,11 +608,19 @@ const blank = (page, selector, ms) => page.evaluate(async ([selector, ms]) => {
 
 /** Saves the sample menu's first wine. Scrolled to first, and left to settle, as a tap can't scroll the list but Playwright's click does. */
 const save = async (page) => {
+  // Its buttons are in the part a tap on its name opens (#1017).
+  await page.locator('.menu-open').first().click()
   const button = page.getByRole('button', { name: 'Save to try' }).first()
   await button.scrollIntoViewIfNeeded()
   await page.waitForTimeout(1000)
   await button.click()
   await page.getByRole('button', { name: 'Saved to try' }).waitFor()
+}
+/** Opens every wine and goes to the end of the list, as `menu-cards` does. */
+const openAll = async (page) => {
+  for (const wine of await page.locator('.menu-open').all()) await wine.click()
+  await page.evaluate(() => { const box = document.querySelector('.content'); box.scrollTop = box.scrollHeight })
+  await page.waitForTimeout(2000)
 }
 const SAVED = { flow: 'menu-prices', screen: 'menu', needs: ['menu-cards', 'menu-saved:$185'] }
 
@@ -629,6 +637,8 @@ const CASES = [
   { flow: 'first-run', name: 'the cellar goes blank for 2 s behind the placeholder', steps: async (page) => { await blank(page, '.cellar-example', 2000); await addAWine(page) }, fails: 'empty-cellar', logsFail: true },
   { flow: 'menu-scan', name: 'the results go blank behind the placeholder', steps: async (page) => { await scan(MENU)(page); await page.waitForTimeout(1500); await blank(page, '.menu-results', 3000) }, fails: 'menu-read', logsFail: true },
   { ...SAVED, name: 'a wine saved from the sample menu', steps: save },
+  { flow: 'menu-cards', screen: 'menu', needs: ['menu-cards', 'menu-buttons', 'menu-last'], name: 'every wine of the sample menu opened', steps: openAll },
+  { flow: 'menu-cards', screen: 'menu', needs: ['menu-cards', 'menu-buttons', 'menu-last'], name: 'an open wine is without its buttons', steps: openAll, css: '.menu-result:nth-child(3) .menu-save-btn{display:none}', fails: 'menu-buttons', logsFail: true },
   { ...SAVED, name: 'the sample menu goes blank for 1 s after Save', steps: async (page) => { await save(page); await blank(page, '.menu-results', 1000) }, fails: 'menu-cards', logsFail: true },
   { flow: 'first-run', name: 'the cellar is see-through', steps: async () => {}, css: '.cellar-example{opacity:0}', fails: 'empty-cellar' },
   { flow: 'first-run', name: 'something covers the cellar', steps: async () => {}, css: '.content::before{content:"";position:fixed;inset:0;z-index:9;background:#fff;pointer-events:none}', fails: 'empty-cellar' },

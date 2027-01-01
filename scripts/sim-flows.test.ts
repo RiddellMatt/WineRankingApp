@@ -757,11 +757,20 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
     const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
     assert.ok(!/centerElement/.test(body), flow)
     // Under a name only where the flow has already brought that name on screen.
-    for (const [, anchor] of body.matchAll(/below: "(.*)"/g)) assert.ok(['Not enough to score this one', 'Fortified'].includes(anchor), `${flow}: ${anchor}`)
+    for (const [, anchor] of body.matchAll(/below: "(.*)"/g)) assert.ok(['Not enough to match this one', 'Fortified'].includes(anchor), `${flow}: ${anchor}`)
     // The iPhone's photo picker isn't the app's, so its photo is named by the flow alone.
     for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) if (!(['menu-scan', 'photo-unreachable'].includes(flow) && anchor.startsWith('Photo, '))) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
     // Maestro takes the match nearest to the anchor. A menu card behind the form has this button too, and can be nearer (run 1 of #648).
     assert.ok(!/text: "Add to cellar"\n +below: "Fortified"/.test(body), `${flow}: may tap a card behind the form`)
+  }
+  // A menu wine's buttons show once it is open (#1017): each flow that taps one opens that wine by its name, in the order of the list.
+  const sample = readFileSync(join(ROOT, 'src/screenshot/sampleScreens.ts'), 'utf8')
+  for (const [flow, wines] of Object.entries({ 'menu-prices': 4, 'menu-cards': 5, 'menu-reminder': 2, 'menu-taste': 1, 'menu-no-type': 1 })) {
+    const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
+    const opened = [...body.matchAll(/^- tapOn: "(\d{4}) (.*)\.\*"$/gm)]
+    assert.equal(opened.length, wines, flow)
+    for (const [, year, name] of opened) assert.match(sample, new RegExp(`vintage: '${year}', name: '${name}`), `${flow}: ${name} isn't on the sample menu`)
+    assert.ok(body.indexOf(opened[0][0]) < body.search(/^- tapOn:( "|\n    text: ")(Save to try|Typical|Add to cellar)/m), `${flow}: taps a button before its wine is open`)
   }
   assert.match(readFileSync(join(ROOT, 'mobile/flows/menu-reminder.yaml'), 'utf8'), /visible: "Want to try \?\\\\\(2\\\\\)"/)
 })
