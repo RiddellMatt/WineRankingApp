@@ -337,25 +337,27 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
   }
 
   return (
-    <div className="insights" ref={top}>
-      <p className="insight-lead">
-        {wineCount(wines.length)} in your cellar
-        {wines.length === 1 && !noScores ? `, scored ${formatScore(average)}` : ''}.
-      </p>
-      <StatsTabs tabs={TABS} active={tab} onPick={setTab} />
-      <section className="insight-section" key={tab}>
-        <h2 ref={heading} tabIndex={-1}>
-          {unbroken(panels[tab].title)}
-        </h2>
-        {panels[tab].body()}
-      </section>
-      {tipTab && tip && (
-        <button type="button" className="insight-tip" onClick={() => followTip(tipTab)}>
-          <span>{unbroken(tip)}</span>
-          <IconChevron size={18} />
-        </button>
-      )}
+    <>
+      <div className="insights" ref={top}>
+        <p className="insight-lead">
+          {wineCount(wines.length)} in your cellar
+          {wines.length === 1 && !noScores ? `, scored ${formatScore(average)}` : ''}.
+        </p>
+        <StatsTabs tabs={TABS} active={tab} onPick={setTab} />
+        <section className="insight-section" key={tab}>
+          <h2 ref={heading} tabIndex={-1}>
+            {unbroken(panels[tab].title)}
+          </h2>
+          {panels[tab].body()}
+        </section>
+        {tipTab && tip && (
+          <button type="button" className="insight-tip" onClick={() => followTip(tipTab)}>
+            <span>{unbroken(tip)}</span>
+            <IconChevron size={18} />
+          </button>
+        )}
 
+      </div>
       {leadersOpen && (
         <InsightsLeadersModal
           kind={leadersOpen}
@@ -365,6 +367,6 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
         />
       )}
       {open && <StatsWinesModal {...open} onClose={() => setOpen(null)} />}
-    </div>
+    </>
   )
 }
