@@ -179,7 +179,7 @@ export const check = async () => {
     }
   }
 
-  await withApp({ account: 'pro', routes: routes([]) }, async (page) => {
+  await withApp({ account: 'pro', tabBar: 'ios', routes: routes([]) }, async (page) => {
     await open(page)
     await page.getByRole('heading', { name: 'No wines yet' }).waitFor()
     await page.getByRole('button', { name: 'Log your first wine' }).waitFor()

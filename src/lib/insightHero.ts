@@ -1,7 +1,7 @@
 import { compositeScore, wineEnjoyment } from './ranking'
 import { CLAIM_MIN } from './insightGroups'
 import { shownAverage } from './scoreScale'
-import { SAME_WITHIN, gapBetween } from './valueInsights'
+import { PLOT_MIN_IN_BAND, SAME_WITHIN, gapBetween } from './valueInsights'
 import { resolveWinePrices } from './winePrice'
 import type { RankingPreference, Wine } from '../types'
 
@@ -60,6 +60,10 @@ export function bottlePriceBands(wines: Wine[]): BottlePriceBand[] {
 }
 
 type RatedBand = BottlePriceBand & { avg: number }
+
+/** Ranges with an average of their own: one wine is not an average. */
+export const plottedBands = (bands: BottlePriceBand[]) =>
+  bands.filter((band): band is RatedBand => band.avg != null && band.count >= PLOT_MIN_IN_BAND)
 
 /**
  * The cheapest price range that scores within half a point of the best one:
@@ -148,6 +152,9 @@ export interface ScoreColumn {
   to: number
   count: number
 }
+
+/** "8", or "1–4" for the column that low scores share. */
+export const columnLabel = ({ from, to }: ScoreColumn) => (from === to ? String(to) : `${from}–${to}`)
 
 /** Columns that fit side by side on the smallest phone with 44px each to tap. */
 const COLUMNS_MAX = 7

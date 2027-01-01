@@ -1,5 +1,15 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { bottlePriceBands, bottleSweetSpot, likedTypes, namedPeaks, scoreSpread, typePlural, wholeScore } from '../lib/insightHero'
+import {
+  bottlePriceBands,
+  bottleSweetSpot,
+  columnLabel,
+  likedTypes,
+  namedPeaks,
+  plottedBands,
+  scoreSpread,
+  typePlural,
+  wholeScore,
+} from '../lib/insightHero'
 import {
   CLAIM_MIN,
   countryWine,
@@ -16,7 +26,7 @@ import { VERDICT_MIN_IN_BAND, gapBetween, priceVerdict } from '../lib/valueInsig
 import { pickLabel, pickTies, topInsightWines, type InsightsLeaderKind } from '../lib/insightsLeaders'
 import { wineOriginCountry } from '../lib/wineGeo'
 import { InsightsLeadersModal } from './InsightsLeadersModal'
-import { GroupRows, PriceLine, ScoreColumns, TypeMixBar, columnLabel, plottedBands } from './InsightsVisuals'
+import { GroupRows, PriceLine, ScoreColumns, TypeMixBar } from './InsightsVisuals'
 import { StatsTabs } from './StatsTabs'
 import { StatsWinesModal, type StatsWines } from './StatsWinesModal'
 import { IconChevron } from './icons/UiIcons'

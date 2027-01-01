@@ -1,5 +1,5 @@
 import { Fragment, type CSSProperties } from 'react'
-import { scoreColumns, type BottlePriceBand, type ScoreColumn, type ScoreSpread } from '../lib/insightHero'
+import { columnLabel, plottedBands, scoreColumns, type BottlePriceBand, type ScoreColumn, type ScoreSpread } from '../lib/insightHero'
 import { typeMix, wineCount, type GroupDatum } from '../lib/insightGroups'
 import { formatAverageNumber } from '../lib/scoreScale'
 import { PLOT_MIN_IN_BAND } from '../lib/valueInsights'
@@ -8,10 +8,6 @@ import { IconChevron } from './icons/UiIcons'
 
 /** "10 wines", or how many of them the average rests on when that is fewer. */
 const countText = ({ count, rated }: GroupDatum) => `${wineCount(count)}${rated < count ? `, ${rated} scored` : ''}`
-
-/** Ranges with an average of their own. */
-export const plottedBands = (bands: BottlePriceBand[]) =>
-  bands.filter((band): band is BottlePriceBand & { avg: number } => band.avg != null && band.count >= PLOT_MIN_IN_BAND)
 
 /**
  * The average score in each price range, as one line with its figures on it.
@@ -110,8 +106,6 @@ export function PriceLine({
     </div>
   )
 }
-
-export const columnLabel = ({ from, to }: ScoreColumn) => (from === to ? String(to) : `${from}–${to}`)
 
 /** How many wines landed on each whole score. Scores are counted, so columns, not a line. */
 export function ScoreColumns({

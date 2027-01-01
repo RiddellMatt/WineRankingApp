@@ -63,7 +63,7 @@ test('a different legacy price next to a glass is the bottle', () => {
   assert.equal(resolved.bottlePrice, 42)
 })
 
-test('every bottle-price range is counted, and only one with two wines is charted', async () => {
+test('every bottle-price range is counted, and only one with two wines is charted', () => {
   const wines = [
     wine({ id: 'a', name: 'A', price: 30, ratingEnjoyment: 8 }),
     wine({ id: 'b', name: 'B', glassPrice: 12, ratingEnjoyment: 10 }),
@@ -75,8 +75,7 @@ test('every bottle-price range is counted, and only one with two wines is charte
     bands.map((band: { label: string; count: number }) => [band.label, band.count]),
     [['Under $15', 0], ['$15–25', 0], ['$25–40', 1], ['$40–75', 2], ['$75+', 0]],
   )
-  const { plottedBands } = await server.ssrLoadModule('/src/components/InsightsVisuals.tsx')
-  assert.deepEqual(plottedBands(bands).map((band: { label: string; avg: number }) => [band.label, band.avg]), [['$40–75', 7.5]])
+  assert.deepEqual(hero.plottedBands(bands).map((band: { label: string; avg: number }) => [band.label, band.avg]), [['$40–75', 7.5]])
 })
 
 const priced = (rows: [number, number][]) =>
