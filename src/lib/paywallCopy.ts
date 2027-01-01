@@ -92,7 +92,7 @@ export function paywallCopy(source: PaywallSource, context: { winesUsed?: number
     case 'history_import':
       return {
         title: 'Bring your whole history',
-        lead: "Import every wine you've rated in Vivino, CellarTracker or a spreadsheet.",
+        lead: 'Import your wines from Vivino, CellarTracker or a spreadsheet, rated or not.',
         benefits: ordered(['cellar', 'insights', 'menu']),
       }
     case 'predicted_score':
