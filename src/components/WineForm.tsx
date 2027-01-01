@@ -40,7 +40,7 @@ import { suggestRegions } from '../lib/regionSuggestions'
 import { journeyFormHints } from '../lib/journeys'
 import type { ScanResult } from '../scanner'
 import { hasTaste, lookupTaste } from '../tasteData'
-import { WINE_TYPES, type RankingPreference, type TasteProfile, type Wine, type WineDraft, type WineType } from '../types'
+import { WINE_TYPES, type RankingPreference, type TasteProfile, type Wine, type WineDraft, type WineFormPart, type WineType } from '../types'
 import { catalogTags, tastingTagLabel } from '../lib/tastingTags'
 import { triedWines } from '../lib/wishlist'
 import {
@@ -130,7 +130,7 @@ interface Props {
   /** The photo of a label, taken before this form opened: a new wine reads it at once, and it can't be read again. */
   scanPhoto?: OneUsePhoto | null
   /** Open at the note, ready to type, or at the photos. */
-  openAt?: 'note' | 'photos'
+  openAt?: WineFormPart
   userId?: string
   /** The account can't be reached now (#452). */
   cantConnect?: boolean
@@ -1029,9 +1029,11 @@ export function WineForm({
   function recordAgain(triedOnAgain: string | null) {
     if (!duplicate) return
     const date = normalizeTriedOn(triedOnAgain)
+    // As it is now: its dates may have changed since it was matched, by an Undo (#1015).
+    const wine = cellarWines.find((each) => each.id === duplicate.id) ?? duplicate
     void send({
-      ...duplicate,
-      pours: [...normalizePours(duplicate.pours), { triedOn: date }],
+      ...wine,
+      pours: [...normalizePours(wine.pours), { triedOn: date }],
     })
   }
 

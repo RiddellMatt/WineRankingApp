@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { computeTastingRhythm } from './lib/tastingRhythm'
-import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineDraft, type WineType } from './types'
+import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineDraft, type WineFormPart, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError } from './lib/cellarLimits'
@@ -53,6 +53,7 @@ import {
 import { Avatar } from './components/Avatar'
 import { NotificationsBell } from './components/NotificationsBell'
 import { FriendCellarView } from './components/FriendCellarView'
+import { inYourCellar, possessive } from './lib/scoresTogether'
 import { requestNotificationsRefresh } from './lib/notificationsRefresh'
 import { LoadError } from './components/LoadError'
 import { UnsentChanges, UnsentStatus } from './components/UnsentChanges'
@@ -101,7 +102,7 @@ import { TasteQuiz } from './components/TasteQuiz'
 import { TasteQuizPrompt } from './components/TasteQuizPrompt'
 import { formatAverageNumber } from './lib/scoreScale'
 import { handleTabTap, SheetLoading } from './lib/tabTap'
-import { askConfirm, dismissToast, failureMessage, LONG_TOAST_MS, isNetworkError, isTemporaryFailure, isUnanswered, mayBeThisChange, showError, showToast } from './lib/feedback'
+import { ACTION_TOAST_MS, askConfirm, dismissToast, failureMessage, LONG_TOAST_MS, isNetworkError, isTemporaryFailure, isUnanswered, mayBeThisChange, showError, showToast } from './lib/feedback'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
 import { buildYearProgress } from './lib/yearProgress'
@@ -129,7 +130,7 @@ import {
   shouldOpenUserGuide,
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
-import { bulkUpsertWines, deleteWine, ensureWineId, fetchCellarWines, fetchFriendsTriedWines, fetchWines, fetchWinesById, qualifyInvite, UPSERT_BATCH, upsertWine, upsertWinesTogether } from './lib/wineDb'
+import { bulkUpsertWines, deleteWine, ensureWineId, fetchCellarWines, fetchFriendsTriedWines, fetchWines, fetchWinesById, pourMayBeSent, qualifyInvite, readWinePours, replaceWinePours, UPSERT_BATCH, upsertWine, upsertWinesTogether } from './lib/wineDb'
 import { NoAnswerError, LINK_WAIT_MS, SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
@@ -151,7 +152,7 @@ import {
 } from './lib/cellarSync'
 import { parseDecantiExport } from './lib/decantiExport'
 import { normalizeWinePhotos } from './lib/wineMoments'
-import { isInCellar, normalizePours, timesTried } from './lib/winePours'
+import { normalizePours, pourDays, timesTried, withoutPour } from './lib/winePours'
 import { createFriendCircle, friendIdsOf, type FriendsRead } from './lib/friendCircle'
 import { fetchFriendships, type Friendship } from './lib/friendsDb'
 import { formatWithFriendsNames } from './lib/wineWithFriends'
@@ -561,6 +562,8 @@ export default function App() {
   const [cellarSegment, setCellarSegment] = useState<CellarSegment>('tried')
   const [formMode, setFormMode] = useState<'tried' | 'wishlist'>('tried')
   const [formOpen, setFormOpen] = useState(false)
+  /** The part of the form that was asked for, for this opening only. */
+  const [formOpenAt, setFormOpenAt] = useState<WineFormPart>()
   /** The form opens on a label scan: true asks for the photo, a file is the photo. */
   const [autoOpenScan, setAutoOpenScan] = useState<boolean | OneUsePhoto>(false)
   const [editing, setEditing] = useState<WineDraft | null>(null)
@@ -682,7 +685,7 @@ export default function App() {
   const passportPushed = view === 'profile' && passportOpen
 
   const headerPageTitle = useMemo(() => {
-    if (view === 'friends' && friendView) return `${friendView.name}'s cellar`
+    if (view === 'friends' && friendView) return `${possessive(friendView.name)} cellar`
     if (view === 'more' && profileSettingsSection !== 'menu') {
       return SETTINGS_SECTION_TITLES[profileSettingsSection]
     }
@@ -832,6 +835,7 @@ export default function App() {
   const headerProfileLabel = cloudUser
     ? headerName(profile, (signInNames?.display_name ?? signInNames?.full_name ?? signInNames?.name) as string | undefined)
     : 'You'
+  const socialViewer = { id: profile?.id ?? cloudUser?.id, name: headerProfileLabel, avatarUrl: profile?.avatarUrl }
 
   // Each tab keeps its place, as in iOS: switching tabs puts the list back
   // where it was. A pushed page (settings, a friend's cellar) opens at its top.
@@ -1628,10 +1632,7 @@ export default function App() {
     const read = await fetchWinesById(userId, rate.map((each) => each.onto))
     if (accountRef.current !== userId) return null
     const scored = ratedOnto(rate, applyOutbox(asNow(read, before, winesRef.current), loadOutbox(userId)))
-    queueChange(userId, ...scored)
-    // A full phone keeps no queue.
-    const queued = loadOutbox(userId)
-    if (scored.some((wine) => !queued.some((e) => e.op === 'upsert' && e.wine.id === wine.id && !isUnrated(e.wine)))) throw new Error('No room to queue the scores')
+    if (!queueWhole(userId, scored)) throw new Error('No room to queue the scores')
     setWines((current) => current.map((wine) => scored.find((each) => each.id === wine.id) ?? wine))
     sendSoon()
     return scored
@@ -2806,8 +2807,8 @@ export default function App() {
     setFormOpen(true)
   }
 
-  function wineIsInCellar(wine: Pick<Wine, 'name' | 'winery' | 'vintage'>): boolean {
-    return isInCellar(wines, wine)
+  function wineIsInCellar(wine: Wine): boolean {
+    return inYourCellar(wines, wine)
   }
 
   async function applyRankingPreference(
@@ -2824,7 +2825,12 @@ export default function App() {
     setWines((prev) => {
       const next = prev.map((w) => applyCompositeRating(w, preference))
       if (cloudUser) {
-        bulkUpsertWines(cloudUser.id, next, preference).catch(() => {
+        // A wine being undone waits in the queue for its turn.
+        const held = next.filter((wine) => isUndoing(wine.id))
+        if (held.length > 0) {
+          saveOutbox(cloudUser.id, held.reduce((queue, wine) => queueUpsert(queue, wine, preference, Date.now(), proRef.current), loadOutbox(cloudUser.id)))
+        }
+        bulkUpsertWines(cloudUser.id, next.filter((wine) => !held.includes(wine)), preference).catch(() => {
           // Local ranks still updated; cloud sync can retry on next save.
         })
       }
@@ -2871,9 +2877,20 @@ export default function App() {
   /**
    * False when the wine wasn't kept. `onRefused` hears it when the server refused it
    * while the screen says Pro (a purchase it hasn't caught up with), so an upgrade
-   * offer would be wrong, and the phone had no room to keep it.
+   * offer would be wrong, and the phone had no room to keep it. `onKept` hears it when
+   * the send failed and the wine waits on this phone.
    */
-  async function persistWine(wine: Wine, onRefused: (message: string) => void = showError): Promise<boolean> {
+  async function persistWine(
+    wine: Wine,
+    onRefused: (message: string) => void = showError,
+    onKept: (message: string, error: unknown) => void = showError,
+  ): Promise<boolean> {
+    // A change that has to wait but finds no room on the phone isn't made: nothing would ever send it.
+    const queue = cloudUser !== null && mustQueue(wine.id)
+    if (cloudUser && queue && !queueChange(cloudUser.id, wine)) {
+      onRefused(failureMessage("Couldn't save that.", undefined))
+      return false
+    }
     const previousWines = winesRef.current
     noRoomRef.current.delete(wine.id)
     // Build the next cellar here, not inside a setWines updater: React can run
@@ -2904,7 +2921,6 @@ export default function App() {
         pendingXpRef.current = pending ? { previous: pending.previous, next: to } : { previous: from, next: to }
       }
     }
-    const queue = cloudUser !== null && mustQueue(wine.id)
     // A newly tried wine sent straight away can be refused (the free cellar cap), so
     // it earns nothing until the server has answered.
     const before = previousWines.find((w) => w.id === wine.id)
@@ -2929,7 +2945,6 @@ export default function App() {
       )
     }
     if (cloudUser && queue) {
-      queueChange(cloudUser.id, wine)
       const needsPro = needsProLinked(wine, newlyTried)
       if (awayRef.current) showToast(needsPro ? SAVED_UNTIL_PRO : SAVED_ON_PHONE)
       else {
@@ -3028,7 +3043,7 @@ export default function App() {
         // Someone else has the app open now: it waits for its own account, and is no news to them.
         if (accountRef.current !== cloudUser.id) return false
         noteDirectFailure(cloudUser.id, [wine.id])
-        showError(
+        onKept(
           isNetworkError(e) && !canTry()
             ? needsProLinked(wine, newlyTried)
               ? SAVED_UNTIL_PRO
@@ -3045,14 +3060,16 @@ export default function App() {
    * Whether a change goes to the queue first: the account can't be reached, its
    * token is waiting for a renewal that may fail, the cellar on its way may be
    * from before the change, the queue is being sent, or an older change to this
-   * wine waits in it or is on its way. One change per wine is sent at a time, so
-   * the last one made is the last to land, whatever becomes of the others.
+   * wine waits in it or is on its way, or its Undo is running. One change per wine
+   * is sent at a time, so the last one made is the last to land, whatever becomes
+   * of the others.
    */
   function mustQueue(wineId: string): boolean {
     return (
       awayRef.current !== null ||
       cellarLoadingRef.current ||
       !tokenHolds(sessionRef.current?.access_token) ||
+      isUndoing(wineId) ||
       (cloudUser !== null &&
         (flushingOutboxRef.current.has(cloudUser.id) || isQueued(cloudUser.id, wineId) || isSentDirectly(cloudUser.id, wineId)))
     )
@@ -3080,9 +3097,16 @@ export default function App() {
   function sendSoon() {
     if (!cellarLoadingRef.current) void flushCellarOutboxRef.current()
   }
-  /** Waits on this phone until the account can be reached. */
-  function queueChange(userId: string, ...changed: Wine[]) {
-    saveOutbox(userId, changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference, Date.now(), proRef.current), loadOutbox(userId)))
+  /** Waits on this phone until the account can be reached. False when the phone had no room for it. */
+  function queueChange(userId: string, ...changed: Wine[]): boolean {
+    return saveOutbox(userId, queueWith(userId, changed))
+  }
+  /** The same for wines that wait for Pro, before they are let go of: with every photo in the queue, or not at all (#1026). */
+  function queueWhole(userId: string, changed: Wine[]): boolean {
+    return saveOutbox(userId, queueWith(userId, changed), true)
+  }
+  function queueWith(userId: string, changed: Wine[]): OutboxEntry[] {
+    return changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference, Date.now(), proRef.current), loadOutbox(userId))
   }
 
   /** Without a connection it wasn't a try: the reconnect is the first. */
@@ -3095,6 +3119,11 @@ export default function App() {
 
   /** Send queued changes; see `lib/cellarSync.ts`. */
   const flushingOutboxRef = useRef(new Map<string, Promise<boolean>>())
+  /** Wines the queue has sent and not yet settled, as `${userId}:${wineId}`: an Undo waits for these. */
+  const queueSendsRef = useRef(new Set<string>())
+  function queueSettled(userId: string) {
+    for (const key of queueSendsRef.current) if (key.startsWith(`${userId}:`)) queueSendsRef.current.delete(key)
+  }
   /** True when any change left the queue. */
   function flushCellarOutbox(byTimer = false): Promise<boolean> {
     const userId = cloudUser?.id
@@ -3106,8 +3135,9 @@ export default function App() {
     if (running) return running
     const next = sendOutbox(userId).finally(() => {
       sending.delete(userId)
+      queueSettled(userId)
       if (accountRef.current !== userId) return
-      unsentChanges.sendEnded(userId, canTry(), (wineId) => isSentDirectly(userId, wineId))
+      unsentChanges.sendEnded(userId, canTry(), (wineId) => isSentDirectly(userId, wineId) || isUndoing(wineId))
       if (canTry()) sayRestoreWaits(userId, stillWaiting(userId))
       sendHeldAgain()
     })
@@ -3115,9 +3145,9 @@ export default function App() {
     void next.then((left) => progressUpload.sendEnded(userId, left))
     return next
   }
-  /** Queued, and not on its way outside the queue. */
+  /** Queued, and neither on its way outside the queue nor waiting for an Undo. */
   function stillWaiting(userId: string): string[] {
-    return loadOutbox(userId).map(outboxEntryId).filter((id) => !isSentDirectly(userId, id))
+    return loadOutbox(userId).map(outboxEntryId).filter((id) => !isSentDirectly(userId, id) && !isUndoing(id))
   }
   /** The wines of a restored file, until they are in the account or their first failed send has been said. */
   const restoredRef = useRef<{ userId: string; ids: Set<string> } | null>(null)
@@ -3229,8 +3259,17 @@ export default function App() {
     }
     // Once one is held, the server would only say no to the other wines waiting for Pro.
     // They go with the next send, which linking Pro starts (#586).
-    const holdsBack = (entry: OutboxEntry) =>
+    const forPro = (entry: OutboxEntry) =>
       holding && entry.op === 'upsert' && entry.wine.status !== 'wishlist' && (entry.waits === true || unsentChanges.isForPro(entry.wine.id))
+    // The Undo each wine had when this round read the queue: one since then may have changed what waits.
+    let undosThen = new Map<string, { running: boolean } | undefined>()
+    const holdsBack = (entry: OutboxEntry) => {
+      const id = outboxEntryId(entry)
+      if (!isUndoing(id) && undosRef.current.get(id) === undosThen.get(id)) return forPro(entry)
+      // Read again in a later round, as the Undo left it.
+      tried.delete(keyOf(entry))
+      return true
+    }
     // By wine: what this send got into the account, which leaves the queue when it ends.
     const through = new Set<string>()
     let unanswered = false
@@ -3249,18 +3288,23 @@ export default function App() {
     }
     // Again for what was queued while this ran.
     for (;;) {
-      const queued = loadOutbox(userId).filter((entry) => !tried.has(keyOf(entry)) && !isSentDirectly(userId, outboxEntryId(entry)))
+      const queued = loadOutbox(userId).filter(
+        (entry) => !tried.has(keyOf(entry)) && !isSentDirectly(userId, outboxEntryId(entry)) && !isUndoing(outboxEntryId(entry)),
+      )
       if (queued.length === 0) return left
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return left
       for (const entry of queued) {
         tried.add(keyOf(entry))
         through.delete(outboxEntryId(entry))
       }
+      undosThen = new Map(queued.map((entry) => [outboxEntryId(entry), undosRef.current.get(outboxEntryId(entry))]))
+      const onItsWay = (...ids: string[]) => ids.forEach((id) => queueSendsRef.current.add(`${userId}:${id}`))
       const result = await flushOutbox(queued, {
         holdsBack,
         // Without an answer it ends and is tried again later: nothing else is sent while it is out (#580).
         upsert: async (wine, pref) => {
           sentAt = performance.now()
+          onItsWay(wine.id)
           const saved = await still(() =>
             withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(userId, wine, pref ?? rankingPreference, { signal, waitAgain })),
           ).catch(noteNoAnswer)
@@ -3269,6 +3313,7 @@ export default function App() {
           return saved
         },
         upsertTogether: async (changes) => {
+          onItsWay(...changes.map((change) => change.wine.id))
           const saved = await still(() =>
             withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWinesTogether(userId, changes, { signal, waitAgain })),
           ).catch(noteNoAnswer)
@@ -3278,6 +3323,7 @@ export default function App() {
           return saved
         },
         remove: async (id) => {
+          onItsWay(id)
           await still(() => deleteWine(userId, id))
           arrived(id)
         },
@@ -3312,6 +3358,7 @@ export default function App() {
           return next
         })
       }
+      queueSettled(userId)
       if (result.rejected.length > 0) {
         const first = result.rejected[0]!.error
         // One message at a time, and this is the worse news.
@@ -3331,16 +3378,219 @@ export default function App() {
   const flushCellarOutboxRef = useRef(flushCellarOutbox)
   flushCellarOutboxRef.current = flushCellarOutbox
 
+  /** The "Had it again" message on screen, whose Undo takes that one back. */
+  const pourToastRef = useRef<number | null>(null)
+  /** When that message goes by itself. */
+  const pourToastUntilRef = useRef(0)
+  /** How much longer an Undo is on screen. */
+  const undoUpFor = () => (pourToastRef.current === null ? 0 : Math.max(0, pourToastUntilRef.current - Date.now()))
+  /** What an Undo says about its own sheet: "Undoing…", "Undone…". */
+  const undoToastRef = useRef<number | null>(null)
+  /** Goes up each time a details sheet goes, so what was about it is not said over another. */
+  const sheetsGoneRef = useRef(0)
+  /** What was said over a sheet goes with it. */
+  function dropPourToasts() {
+    sheetsGoneRef.current += 1
+    if (pourToastRef.current !== null) dismissToast(pourToastRef.current)
+    if (undoToastRef.current !== null) dismissToast(undoToastRef.current)
+    pourToastRef.current = null
+    undoToastRef.current = null
+  }
+  useEffect(() => {
+    if (!formOpen) setFormOpenAt(undefined)
+  }, [formOpen])
+  /** Says it once no wine's Undo is on screen, so it never takes one away. */
+  function sayAfterUndo(words: string, userId: string | undefined, ms?: number) {
+    if (accountRef.current !== userId) return
+    const left = undoUpFor()
+    if (left === 0) return void showToast(words, 'error', ms)
+    window.setTimeout(() => sayAfterUndo(words, userId, ms), left)
+  }
+
+  /** What one tap on "Had it again" did, for its Undo. */
+  interface PourTap {
+    wineId: string
+    pourId: string
+    /** The days of the pours before it. */
+    before: (string | null)[]
+    name: string
+    userId: string | undefined
+    /** A change to this wine was already waiting when it was tapped. */
+    hadQueued: boolean
+    logged: Wine
+    /** False when the wine wasn't kept. */
+    saving: Promise<boolean>
+    undone?: boolean
+  }
+  /**
+   * The last Undo of each wine. While it runs, nothing else sends or edits that wine:
+   * a change to it waits in the queue, and Edit waits for the person (#1015). Never stored.
+   */
+  const undosRef = useRef(new Map<string, { running: boolean }>())
+  function isUndoing(wineId: string): boolean {
+    return undosRef.current.get(wineId)?.running === true
+  }
+  /** Says to wait, when it has to. */
+  const waitToastRef = useRef<number | null>(null)
+  function refusedForUndo(wineId: string): boolean {
+    if (!isUndoing(wineId)) return false
+    // Long, so it stays until what became of the Undo replaces it.
+    waitToastRef.current = undoToastRef.current = showToast('Still undoing the last one. Try again in a moment.', 'info', LONG_TOAST_MS)
+    return true
+  }
+
   /** "Had it again" on the wine details: one more pour, dated today, without the form. */
   async function handlePourAgain(wine: Wine) {
+    // Both would change the same dates, and the later one could bring back what the earlier took off.
+    if (refusedForUndo(wine.id)) return
     const now = new Date()
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    const next = { ...wine, pours: [...normalizePours(wine.pours), { triedOn: today }] }
-    if (!(await persistWine(applyCompositeRating(next, rankingPreference)))) return
+    const pourId = crypto.randomUUID()
+    const next = applyCompositeRating({ ...wine, pours: [...normalizePours(wine.pours), { triedOn: today, id: pourId }] }, rankingPreference)
+    const userId = accountRef.current
+    const tap: PourTap = {
+      wineId: wine.id,
+      pourId,
+      before: pourDays(wine.pours),
+      name: wine.name,
+      userId,
+      hadQueued: userId !== undefined && isQueued(userId, wine.id),
+      logged: next,
+      saving: Promise.resolve(true),
+    }
+    const undo = { label: 'Undo', run: () => accountRef.current === userId && void undoPourAgain(tap) }
+    // Offline it is short: the message stays ten seconds, and the line under it says the rest.
+    const say = (where?: string) => {
+      const logged = `${where === SAVED_ON_PHONE ? 'Saved on this phone' : 'Logged'}. You've had it ${timesTried(next)} times.`
+      const words = where && where !== SAVED_ON_PHONE ? `${logged} ${where}` : logged
+      pourToastUntilRef.current = Date.now() + ACTION_TOAST_MS
+      return (pourToastRef.current = showToast(words, 'info', ACTION_TOAST_MS, undo))
+    }
+    let toast = 0
+    /** Why it wasn't kept, when that was known at once: then it was never logged. */
+    let notKept: string | undefined
+    tap.saving = persistWine(
+      next,
+      (message) => {
+        if (toast) sayAfterUndo(`${wine.name}: ${message}`, userId)
+        else notKept = `${wine.name}: ${message}`
+      },
+      (message, error) => {
+        console.warn(message, error)
+        if (tap.undone) return
+        // With Undo still there, unless it went since. Over another wine's Undo nothing is said:
+        // the cellar's line says what hasn't reached the account.
+        if (pourToastRef.current === toast) say(message)
+        else if (undoUpFor() === 0) showError(message)
+      },
+    )
+    if (notKept) return sayAfterUndo(notKept, userId)
+    // Said at once: the count it changes can be below what shows, and a second tap would log a second date.
     hapticSuccess()
-    const logged = `Logged. You've had it ${timesTried(next)} times.`
-    showToast(awayRef.current ? `${logged} ${needsProLinked(next, false) ? SAVED_UNTIL_PRO : SAVED_ON_PHONE}` : logged)
-    track({ name: 'pour_logged', props: { times: timesTried(next), source: 'details' } })
+    toast = say(awayRef.current ? (needsProLinked(next, false) ? SAVED_UNTIL_PRO : SAVED_ON_PHONE) : undefined)
+    if (await tap.saving) track({ name: 'pour_logged', props: { times: timesTried(next), source: 'details' } })
+    else dismissToast(toast)
+  }
+
+  /** Takes a tap's date out of what waits on this phone for its wine, and off the screen. */
+  function takeOffPhone({ userId, wineId, pourId, hadQueued, logged }: PourTap) {
+    const without = (wine: Wine): Wine => ({ ...wine, pours: normalizePours(wine.pours).filter((pour) => pour.id !== pourId) })
+    const waiting = userId ? loadOutbox(userId).find((entry) => outboxEntryId(entry) === wineId) : undefined
+    if (userId && waiting?.op === 'upsert' && waiting.wine.pours?.some((pour) => pour.id === pourId)) {
+      // Nothing but this tap waits: drop it, and the account's dates are never written over.
+      if (!hadQueued && JSON.stringify(waiting.wine) === JSON.stringify(logged)) {
+        saveOutbox(userId, loadOutbox(userId).filter((entry) => outboxEntryId(entry) !== wineId))
+      } else saveOutbox(userId, queueUpsert(loadOutbox(userId), without(waiting.wine), waiting.pref, Date.now(), proRef.current))
+    }
+    const previous = winesRef.current
+    const next = previous.map((wine) => (wine.id === wineId ? without(wine) : wine))
+    setWines(next)
+    winesRef.current = next
+    if (cellarUnknownRef.current) return
+    badgeCellarBaselineRef.current = next
+    applyBadgeProgressChangeRef.current(buildBadgeInput(previous, badgeFriendCountRef.current), buildBadgeInput(next, friendCount))
+  }
+
+  /**
+   * Takes a tap's date off the account, from the dates it has now, which may hold
+   * some from another device. False when it can't: nothing was changed.
+   */
+  async function takeOffAccount(userId: string, { wineId, pourId, before }: PourTap): Promise<boolean> {
+    // Once more when they change between the read and the write.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const stored = await readWinePours(userId, wineId)
+      // Not in the account: fine if the wine still waits here to get there.
+      if (!stored) return isQueued(userId, wineId)
+      const rest = withoutPour(stored, pourId, before)
+      if (!rest) return false
+      if (rest.length === stored.length || (await replaceWinePours(userId, wineId, stored, rest))) return true
+    }
+    return false
+  }
+
+  async function undoPourAgain(tap: PourTap) {
+    const { userId, wineId, pourId } = tap
+    pourToastRef.current = null
+    tap.undone = true
+    const sheet = sheetsGoneRef.current
+    const sameSheet = () => sheetsGoneRef.current === sheet
+    const couldNot = () => {
+      const words = (which: string) => `Couldn't undo that${which}. You can take the date off in Edit, under Had it again.`
+      // Over its own sheet it goes with it: it must not stand over another wine.
+      if (sameSheet()) undoToastRef.current = showToast(words(''), 'error', ACTION_TOAST_MS)
+      else sayAfterUndo(words(` for “${tap.name}”`), userId, ACTION_TOAST_MS)
+    }
+    const undone = () => {
+      const wine = winesRef.current.find((each) => each.id === wineId)
+      if (!wine || !sameSheet()) return
+      const times = timesTried(wine)
+      const here = userId !== undefined && (awayRef.current !== null || navigator.onLine === false)
+      undoToastRef.current = showToast(`Undone${here ? ' on this phone' : ''}. You've had it ${times === 1 ? 'once' : `${times} times`}.`)
+    }
+    const current = winesRef.current.find((each) => each.id === wineId)
+    if (!current) return
+    if (!userId) {
+      // The cellar on this device is the only copy.
+      const pours = withoutPour(normalizePours(current.pours), pourId, tap.before)
+      if (!pours) return couldNot()
+      const saving = persistWine({ ...current, pours })
+      undone()
+      await saving
+      return
+    }
+    const undo = { running: true }
+    undosRef.current.set(wineId, undo)
+    try {
+      // On its way, by itself or with the queue: what becomes of it decides. Another wine's send is not waited for.
+      const onItsWay = () => isSentDirectly(userId, wineId) || queueSendsRef.current.has(`${userId}:${wineId}`)
+      if (onItsWay()) {
+        undoToastRef.current = showToast('Undoing…', 'info', LONG_TOAST_MS)
+        while (onItsWay()) await new Promise((resolve) => window.setTimeout(resolve, 100))
+        if (accountRef.current !== userId || !(await tap.saving)) return
+      }
+      if (!pourMayBeSent(pourId)) {
+        takeOffPhone(tap)
+        undone()
+        return
+      }
+      if (awayRef.current !== null || navigator.onLine === false) return couldNot()
+      if (sameSheet()) undoToastRef.current = showToast('Undoing…', 'info', LONG_TOAST_MS)
+      const taken = await takeOffAccount(userId, tap)
+      if (accountRef.current !== userId) return
+      if (!taken) return couldNot()
+      takeOffPhone(tap)
+      undone()
+      // A cellar on its way may have been read before the write.
+      if (cellarLoadingRef.current) retryCellar()
+    } catch (error) {
+      console.warn("Couldn't undo", error)
+      if (accountRef.current === userId) couldNot()
+    } finally {
+      undo.running = false
+      // "Try again in a moment" is over, unless another wine's Undo still runs.
+      if (waitToastRef.current !== null && ![...undosRef.current.values()].some((each) => each.running)) dismissToast(waitToastRef.current)
+      sendSoon()
+    }
   }
 
   async function handleToggleFavorite(wine: Wine) {
@@ -3536,6 +3786,11 @@ export default function App() {
       destructive: true,
     })
     if (!ok) return
+    // Queued first: with no room on the phone for the removal, the wine stays on screen.
+    const queued = cloudUser !== null && mustQueue(wine.id)
+    if (cloudUser && queued && !saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))) {
+      return showError(failureMessage("Couldn't remove that.", undefined))
+    }
     setWines((prev) => prev.filter((w) => w.id !== wine.id))
     noRoomRef.current.delete(wine.id)
     if (cloudUser) {
@@ -3543,8 +3798,7 @@ export default function App() {
       const held = heldWines(cloudUser.id)
       if (held.some((each) => each.id === wine.id)) holdWines(cloudUser.id, held.filter((each) => each.id !== wine.id))
     }
-    if (cloudUser && mustQueue(wine.id)) {
-      saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
+    if (cloudUser && queued) {
       if (awayRef.current) showToast(REMOVED_ON_PHONE)
       else sendSoon()
     } else if (cloudUser) {
@@ -3701,9 +3955,8 @@ export default function App() {
     let saved = prepared
     if (cloudUser) {
       if (awayRef.current) {
-        queueChange(cloudUser.id, ...prepared)
-        // A full phone keeps no queue: a waiting score stays waiting (#1024).
-        if (!prepared.every((wine) => isQueued(cloudUser.id, wine.id))) throw new Error('This phone has no room to keep them.')
+        // A waiting wine stays waiting until the queue has it with its score (#1024) and its photos (#1026).
+        if (!queueWhole(cloudUser.id, prepared)) throw new Error('This phone has no room to keep them.')
       } else if (prepared.length > 0) {
         const sentAt = performance.now()
         const madeUnderPro = proRef.current
@@ -3779,6 +4032,7 @@ export default function App() {
     for (const wine of noRoom) {
       // An older change to it goes first.
       await flushingOutboxRef.current.get(userId)
+      while (isUndoing(wine.id)) await new Promise((resolve) => window.setTimeout(resolve, 100))
       if (accountRef.current !== userId) return
       if (awayRef.current) break
       // Changed or removed meanwhile, or an older change to it still waits: the others can go.
@@ -4053,11 +4307,14 @@ export default function App() {
               highlightWineId={friendView.focusWineId}
               friendNameById={friendNameById}
               rankingPreference={rankingPreference}
-              shareAttribution={`From ${friendView.name}'s cellar`}
+              shareAttribution={`From ${possessive(friendView.name)} cellar`}
               onSaveToWishlist={(wine) => handleSaveWishlistFromFriend(wine, friendView.name)}
               completedJourneys={friendCompletedJourneys}
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}
               wishlistSavingKey={savingFriendWishlistKey}
+              viewerWines={wines}
+              viewer={socialViewer}
+              isInCellar={wineIsInCellar}
               canModerate
               onBlocked={() => {
                 friendCircle.drop(cloudUser.id, friendView.id)
@@ -4088,6 +4345,9 @@ export default function App() {
               onSaveToWishlist={handleSaveWishlistFromFriend}
               onAddToCellar={(wine) => openTriedDraft(friendWineToTriedDraft(wine), 'friend')}
               isInCellar={wineIsInCellar}
+              viewerWines={wines}
+              viewer={socialViewer}
+              friendWines={friendRatedWines}
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}
               savingWishlistKey={savingFriendWishlistKey}
               onFriendshipsChanged={handleFriendshipsChanged}
@@ -4385,15 +4645,19 @@ export default function App() {
                       withFriendsLabel={formatWithFriendsNames(wine, friendNameById)}
                       activeTagFilter={tagFilter}
                       onTagFilter={(id) => setTagFilter(tagFilter === id ? null : id)}
-                      onEdit={() => {
+                      onEdit={(at) => {
+                        // The form would open with the date being taken off, and Save would put it back.
+                        if (refusedForUndo(wine.id)) return false
                         setFormMode('tried')
                         setEditing(wine)
+                        setFormOpenAt(at)
                         setFormCreate(false)
                         setFormOpen(true)
                       }}
                       onToggleFavorite={() => void handleToggleFavorite(wine)}
                       onDelete={() => handleDelete(wine)}
                       onPourAgain={() => void handlePourAgain(wine)}
+                      onDetailsGone={dropPourToasts}
                     />
                   )),
                 ])}
@@ -4511,6 +4775,7 @@ export default function App() {
           onClose={closeForm}
           createNew={formCreate}
           fromScan={formCreate && formFromScan}
+          openAt={formOpenAt}
           rankingPreference={rankingPreference}
           pro={pro}
           signedIn={Boolean(cloudUser)}

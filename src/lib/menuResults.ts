@@ -34,6 +34,8 @@ export interface MenuResults {
   /** The cellar they were scored by, and where it came from. */
   wines: Wine[]
   cellar: CellarSource
+  /** The taste quiz was one of the things that ranked them. */
+  quiz: boolean
 }
 
 /** What this person's cards leave out: it changes what a new score would show. */
@@ -59,7 +61,7 @@ function scoredAgain(list: MenuResults, basis: ScoreBasis): MenuResults {
     (all, read) => mergeMenuMatches(all, matchParsedMenuWines(read, wines, rankingPreference, tastePrior)),
     [],
   )
-  return { matches, photos: list.photos, wines, cellar }
+  return { matches, photos: list.photos, wines, cellar, quiz: tastePrior !== null }
 }
 
 /** The likely score on a result card. */
@@ -70,8 +72,16 @@ export function menuPrediction(
   tastePrior: TastePrior | null,
 ): ScorePrediction | null {
   if (m.unscored) return null
+  const draft = menuMatchToTriedDraft(m)
+  // Nothing to match it by: the guess is the add form's own, from what the form is given (#960).
+  if (m.fallback) {
+    const { name, winery, varietal, region, type } = draft
+    // The form guesses from three letters of a name.
+    if (name.trim().length < 3) return null
+    return predictScore({ name, winery, varietal, region, type }, wines, rankingPreference, tastePrior)
+  }
   const ratedBottle = m.cellarWine && compositeScore(m.cellarWine, rankingPreference) > 0 ? m.cellarWine : null
-  const wine = { ...menuMatchToTriedDraft(m), ...menuScoreWords(m) }
+  const wine = { ...draft, ...menuScoreWords(m) }
   return predictScore(wine, wines, rankingPreference, tastePrior, ratedBottle)
 }
 
@@ -85,7 +95,7 @@ function onScreen(matches: MenuMatch[], wines: Wine[], basis: ScoreBasis, { pro,
     !unranked && wines.length === 0 && !tastePrior,
     matches.map((m, i) => {
       const card = menuCard(matches, i)
-      const prediction = detailsLocked || card.unknown ? null : menuPrediction(m, wines, rankingPreference, tastePrior)
+      const prediction = detailsLocked ? null : menuPrediction(m, wines, rankingPreference, tastePrior)
       return [
         m.line,
         m.price,
@@ -119,6 +129,7 @@ export function withPhoto(previous: MenuResults | null, read: ParsedMenuWine[], 
     photos: [...(before?.photos ?? []), read],
     wines: basis.wines,
     cellar: before?.cellar ?? basis.cellar,
+    quiz: (before?.quiz ?? false) || basis.tastePrior !== null,
   }
 }
 
@@ -133,7 +144,7 @@ export function caughtUp(list: MenuResults, basis: ScoreBasis, locks: CardLocks)
   // With a late cellar waiting on the button, the quiz ranks by the one already used.
   const by = late ? list : basis
   const matches = rankedSince(list.matches, by.wines, basis.rankingPreference, basis.tastePrior)
-  return matches && { matches, photos: list.photos, wines: by.wines, cellar: by.cellar }
+  return matches && { matches, photos: list.photos, wines: by.wines, cellar: by.cellar, quiz: basis.tastePrior !== null }
 }
 
 /**

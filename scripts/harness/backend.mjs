@@ -209,8 +209,9 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
         if (filter('user_id') !== `eq.${userId}`) return rows(request, [])
         const after = filter('id')?.match(/^gt\.(.+)$/)?.[1] ?? ''
         const only = filter('id')?.match(/^in\.\((.*)\)$/)?.[1].replaceAll('"', '').split(',')
+        const one = filter('id')?.match(/^eq\.(.+)$/)?.[1]
         const byId = filter('order')?.startsWith('id')
-        const asked = [...wines.values()].filter((row) => row.id > after && (!only || only.includes(row.id))).sort((a, b) => (byId ? (a.id < b.id ? -1 : 1) : b.added_at - a.added_at))
+        const asked = [...wines.values()].filter((row) => row.id > after && (!only || only.includes(row.id)) && (!one || row.id === one)).sort((a, b) => (byId ? (a.id < b.id ? -1 : 1) : b.added_at - a.added_at))
         const answer = rows(request, asked.slice(0, Math.min(Number(filter('limit') ?? MAX_ROWS), MAX_ROWS)))
         return { ...answer, headers: { 'content-range': `*/${asked.length}` } }
       }
@@ -223,6 +224,9 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
         // Only while the photos are still these: how a copied photo's address is changed (#947).
         const photos = filter('photo_urls')
         if (stored && photos && photos !== `eq.{${stored.photo_urls.map((url) => `"${url}"`).join(',')}}`) return rows(request, [])
+        // And only while the later dates are still these (#1015).
+        const pours = filter('pours')
+        if (stored && pours && pours !== `eq.${JSON.stringify(stored.pours)}`) return rows(request, [])
         return rows(request, stored ? [Object.assign(stored, body)] : [])
       }
       if (method === 'DELETE') {

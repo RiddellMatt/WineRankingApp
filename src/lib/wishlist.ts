@@ -58,9 +58,9 @@ export function isWishlistDuplicate(
   return wines.some((w) => isWishlist(w) && wishlistIdentityKey(w) === key)
 }
 
-/** Build a wishlist stub from a friend's logged wine. */
+/** Build a wishlist stub from a friend's logged wine. The note says it came from a friend, not which one. */
 export function friendWineToWishlist(wine: Wine, friendName?: string): Wine {
-  const notes = friendName ? `Saved from ${friendName}'s cellar` : ''
+  const notes = friendName ? "Saved from a friend's cellar" : ''
   return normalizeWine({
     name: wine.name,
     winery: wine.winery ?? '',
