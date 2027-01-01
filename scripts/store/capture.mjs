@@ -26,12 +26,16 @@ function look({ unwanted, forbidden, floor }) {
   for (const image of document.images) if (inPicture(image) && !(image.complete && image.naturalWidth)) problems.push(`has an image that didn't load: ${image.src}`)
   const text = document.body.innerText.toLowerCase()
   if (/loading|couldn't|undefined|\bnan\b/.test(text)) problems.push(`says "${text.match(/.{0,20}(loading|couldn't|undefined|\bnan\b).{0,20}/)[0]}"`)
-  for (const word of forbidden) if (text.includes(word)) problems.push(`names "${word}"`)
+  const bars = [...document.querySelectorAll('.tabs-dock, .wine-detail-footer')].filter(inPicture)
+  const end = Math.min(floor, ...bars.map((bar) => bar.getBoundingClientRect().top))
+  // Only what the picture shows: the last lines of a wine's sheet name a shop, past its footer.
+  const past = [...document.querySelectorAll('.wine-detail-row')].filter((row) => row.getBoundingClientRect().top >= end)
+  const shown = past.reduce((left, row) => left.replace(row.innerText.toLowerCase(), ''), text)
+  for (const word of forbidden) if (shown.includes(word)) problems.push(`names "${word}"`)
   if (document.documentElement.scrollWidth > innerWidth) problems.push('scrolls sideways')
   if (!document.querySelector('#root .app .header')) problems.push("isn't the app")
   if (document.activeElement !== document.body) document.activeElement.blur()
-  const bars = [...document.querySelectorAll('.tabs-dock, .wine-detail-footer')].filter(inPicture)
-  return { problems, floor: Math.min(floor, ...bars.map((bar) => bar.getBoundingClientRect().top)) }
+  return { problems, floor: end }
 }
 
 /**
@@ -79,7 +83,8 @@ function survey(sideways) {
   }
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   for (let node; (node = texts.nextNode());) {
-    if (!node.textContent.trim()) continue
+    // Words for a screen reader only, clipped to a pixel, are in no picture.
+    if (!node.textContent.trim() || node.parentElement.closest('.visually-hidden')) continue
     const range = document.createRange()
     range.selectNodeContents(node)
     for (const box of range.getClientRects()) check(node.parentElement, box, `the text "${node.textContent.trim().slice(0, 40)}"`)
