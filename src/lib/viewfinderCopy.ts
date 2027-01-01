@@ -21,6 +21,8 @@ export interface FinderFacts {
   wishlistFull: boolean
   /** Reading a shelf needs an AI scan: signed in, and one left. */
   shelfReady: boolean
+  /** With no signal the words are kept short: the offline message needs the room. */
+  online: boolean
 }
 
 /** The free plan has no room for this wine: the button goes to Pro and not to the camera. */
@@ -36,13 +38,13 @@ function stillWorks(things: string[]): string {
 }
 
 export function finderCopy(facts: FinderFacts): { title: string; detail: string } {
-  const { mode, wish, tried, cellarKnown, rated, quiz, cellarFull, wishlistFull, shelfReady } = facts
+  const { mode, wish, tried, cellarKnown, rated, quiz, cellarFull, wishlistFull, shelfReady, online } = facts
   const scans = shelfReady ? ['menus', 'shelves'] : ['menus']
   if (mode === 'label') {
     if (wish && wishlistFull) {
       return {
         title: 'Want to try is full',
-        detail: `You've used all ${FREE_WISHLIST_LIMIT} free spots. Tap the button to go Pro. ${stillWorks(scans)}`,
+        detail: [`You've used all ${FREE_WISHLIST_LIMIT} free spots. Tap the button to go Pro.`, online && stillWorks(scans)].filter(Boolean).join(' '),
       }
     }
     if (wish) return { title: 'Scan it to try later', detail: 'It goes on your want-to-try list, not in your cellar.' }
@@ -50,7 +52,7 @@ export function finderCopy(facts: FinderFacts): { title: string; detail: string 
       const used = tried === FREE_WINE_LIMIT ? `${tried} of ${FREE_WINE_LIMIT} wines.` : `The free plan holds ${FREE_WINE_LIMIT} wines.`
       return {
         title: 'Your free cellar is full',
-        detail: `${used} Tap the button to go Pro. ${stillWorks(wishlistFull ? scans : [...scans, 'want to try'])}`,
+        detail: [`${used} Tap the button to go Pro.`, online && stillWorks(wishlistFull ? scans : [...scans, 'want to try'])].filter(Boolean).join(' '),
       }
     }
     if (tried === 0 && cellarKnown) return { title: 'Your first bottle starts here', detail: 'Point at its label. Decanti fills in the rest.' }

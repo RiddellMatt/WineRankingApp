@@ -4,6 +4,7 @@ import { Viewfinder, type PhotoSource } from './Viewfinder'
 import type { AddWineDestination } from '../lib/addWine'
 import { useFreeScansLeft } from '../lib/freeScans'
 import { menuScanSession } from '../lib/menuScanSession'
+import { useOnline } from '../lib/useOnline'
 import { compositeScore } from '../lib/ranking'
 import { finderCopy, finderLocked, type FinderMode } from '../lib/viewfinderCopy'
 import type { RankingPreference, Wine, WineDraft } from '../types'
@@ -77,7 +78,9 @@ export function ScanHub({
   const freeScans = useFreeScansLeft(userId)
 
   const destination: AddWineDestination = wish ? 'wishlist' : 'tried'
+  const online = useOnline()
   const facts = {
+    online,
     mode,
     wish,
     tried: wines.length,
@@ -112,7 +115,7 @@ export function ScanHub({
             onMode={setMode}
             wish={wish}
             onWish={setWish}
-            title={mode !== 'label' && reading ? reading : words.title}
+            title={mode === 'menu' && reading ? reading : words.title}
             detail={words.detail}
             locked={locked}
             busy={mode !== 'label' && scanning}

@@ -9,6 +9,7 @@ import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
 import { applyProfilePlan, createProfileOrder, hasSavedPlan, loadSavedPro, noteUnconfirmedOpen, planFromProfile, saveUnlockedPro } from './pro'
 import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT, SCAN_EVENT, takePendingScan } from './lib/mobileDeepLinks'
+import { oneUsePhoto, type OneUsePhoto } from './lib/oneUsePhoto'
 import { PUSH_NAV_EVENT, signOutOfPush } from './lib/pushNotifications'
 import { usePushNotifications } from './lib/usePushNotifications'
 import { hideNativeSplashOnce, onLaunchComplete } from './lib/nativeSplash'
@@ -561,7 +562,7 @@ export default function App() {
   const [formMode, setFormMode] = useState<'tried' | 'wishlist'>('tried')
   const [formOpen, setFormOpen] = useState(false)
   /** The form opens on a label scan: true asks for the photo, a file is the photo. */
-  const [autoOpenScan, setAutoOpenScan] = useState<boolean | File>(false)
+  const [autoOpenScan, setAutoOpenScan] = useState<boolean | OneUsePhoto>(false)
   const [editing, setEditing] = useState<WineDraft | null>(null)
   const [formCreate, setFormCreate] = useState(false)
   /** The prefill in the form came from a menu scan. */
@@ -2776,7 +2777,7 @@ export default function App() {
     setFormMode(destination)
     setEditing(null)
     setFormCreate(false)
-    setAutoOpenScan(openScan)
+    setAutoOpenScan(openScan instanceof File ? oneUsePhoto(openScan, cloudUser?.id) : openScan)
     setFormOpen(true)
   }
 
@@ -4502,7 +4503,7 @@ export default function App() {
           initial={editing}
           formMode={formMode}
           autoOpenScan={autoOpenScan === true}
-          scanFile={autoOpenScan instanceof File ? autoOpenScan : null}
+          scanPhoto={typeof autoOpenScan === 'object' ? autoOpenScan : null}
           cellarWines={wines}
           completedJourneys={completedJourneys}
           onSave={handleSave}

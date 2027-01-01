@@ -29,6 +29,11 @@ export const check = async () => {
         assert.ok(order, `${where}: the score is under the wine`)
         assert.deepEqual((await form.locator('.label-fields .field > span').allInnerTexts()).map((words) => words.replace(/\s*Check$/, '')), asked, `${where}: the fields asked about`)
         assert.equal(await form.locator('.name-field').isVisible(), uncertain.includes('name'), `${where}: the name`)
+        if (uncertain.includes('name')) {
+          assert.match(await form.locator('.name-field > label').innerText(), /^Wine name\s*Check$/, `${where}: the name box says what it is`)
+          assert.equal(await form.getByRole('textbox', { name: /^Wine name/ }).count(), 1, `${where}: and is called that`)
+        }
+        assert.equal(await form.locator('.wine-form-score').count(), 0, `${where}: the score shows, so no button to it`)
         assert.equal(await form.locator('.same-night').count(), 0, `${where}: no comparison before a score`)
         assert.equal(await form.locator('.score-track .score-likely-mark').count(), 1, `${where}: the likely score is marked on the slider`)
 
@@ -50,5 +55,31 @@ export const check = async () => {
         }
       })
     }
+  }
+
+  // Large text on a small phone: the wine fills the form, and a button by the save leads to the score.
+  for (const uncertain of [[], ['vintage', 'region']]) {
+    await withApp({ account: 'pro', size: '375x667', textScale: 150, tabBar: 'ios', routes: { 'POST /functions/v1/scan-label': () => answer(uncertain) } }, async (page) => {
+      await page.getByRole('navigation', { name: 'Tab bar' }).getByRole('button', { name: 'Add' }).click()
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Scan label' }).click()])
+      await chooser.setFiles({ name: 'label.png', mimeType: 'image/png', buffer: await page.screenshot({ clip: { x: 0, y: 60, width: 200, height: 260 } }) })
+      const form = page.locator('.wine-form-modal')
+      await form.locator('.read-wine h3').waitFor()
+      await page.waitForTimeout(900)
+      assert.equal(await form.locator('.wine-form-body').evaluate((box) => box.scrollTop), 0, 'at the top, on the wine')
+      const ways = await form.locator('.modal-actions-buttons .btn').evaluateAll((buttons) => buttons.map((button) => {
+        const { left, right, height } = button.getBoundingClientRect()
+        return [button.innerText, left >= 0 && right <= innerWidth && height >= 44 && button.scrollWidth <= button.clientWidth]
+      }))
+      assert.deepEqual(ways, [['Score it', true], ['Add to cellar', true]])
+      await form.getByRole('button', { name: 'Score it' }).click()
+      const shown = await form.locator('.score-slider.is-main').evaluate((el) => {
+        const [box, body] = [el.getBoundingClientRect(), document.querySelector('.wine-form-body').getBoundingClientRect()]
+        return box.top >= body.top - 1 && box.bottom <= body.bottom + 1
+      })
+      assert.ok(shown, 'the score and its slider show')
+      await page.keyboard.press('End')
+      assert.equal(await form.getByRole('button', { name: 'Score it' }).count(), 0, 'scored: the button goes')
+    })
   }
 }

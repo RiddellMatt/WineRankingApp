@@ -3972,6 +3972,7 @@ textarea {
   border-radius: 12px;
   background: color-mix(in srgb, var(--danger) 16%, var(--surface));
   border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
+  color: color-mix(in srgb, var(--danger) 85%, var(--text));
   font-weight: 600;
   line-height: 1.35;
 }
@@ -13687,12 +13688,25 @@ html.native-ios-tab-bar .cellar-view-footer {
 .finder-picture {
   flex: 1 1 auto;
   position: relative;
-  min-height: calc(7.5rem - var(--text-growth) * 8);
+  min-height: calc(7.5rem - var(--text-growth) * 9);
   margin-top: 0.5rem;
 }
 
+/* The offline message takes the picture's room, down to all of it: the buttons stay clear. */
 html.is-offline .finder-picture {
-  min-height: 3.5rem;
+  container: finder-picture / size;
+  min-height: 0;
+}
+
+html.is-offline .finder-words {
+  padding-top: calc(0.4rem - var(--text-growth) * 0.8);
+  padding-bottom: calc(0.75rem - var(--text-growth) * 1.1);
+}
+
+@container finder-picture (max-height: 3.5rem) {
+  .finder-picture > * {
+    display: none !important;
+  }
 }
 
 .finder-picture svg {
@@ -13701,6 +13715,12 @@ html.is-offline .finder-picture {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* Clear of the word "Example" as it grows. A label's own corners start below it. */
+.finder-picture:not(.is-label) svg {
+  top: calc(0.65rem + var(--text-growth) * 1.2);
+  height: calc(100% - 0.65rem - var(--text-growth) * 1.2);
 }
 
 .finder-picture text {
@@ -13849,6 +13869,11 @@ html.is-offline .finder-picture {
   margin: 0 0.2rem 0.35rem;
 }
 
+/* A link in them has its whole 44px above the tab bar. */
+.menu-scan-start > .menu-scan-status:has(.link-btn) {
+  margin-bottom: calc(0.8rem - var(--text-growth) * 0.7);
+}
+
 .menu-scan-start > .menu-scan-status > p {
   text-align: center;
 }
@@ -13939,6 +13964,14 @@ html.is-offline .finder-picture {
 
 .name-field input {
   font-size: var(--fs-17);
+}
+
+/* Asked about under the wine it read. */
+.name-field > label {
+  margin-top: 0.4rem;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-dim);
 }
 
 .name-head.is-read {
@@ -14098,6 +14131,29 @@ html.is-offline .finder-picture {
 .type-chip:focus-visible {
   outline: 2px solid var(--brand-gold);
   outline-offset: 2px;
+}
+
+/* Beside the save while the score is out of sight. */
+.wine-form-modal .modal-actions-buttons:has(> .wine-form-score) {
+  flex-direction: row;
+}
+
+.wine-form-modal .modal-actions-buttons > .wine-form-score {
+  flex: 0 0 auto;
+  width: auto;
+  padding-inline: 0.75rem;
+  color: var(--text);
+}
+
+.wine-form-modal .modal-actions-buttons > .wine-form-score + .wine-form-submit {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  padding-inline: 0.5rem;
+}
+
+.wine-form-modal.has-wrong-field input:invalid {
+  border-color: var(--danger);
 }
 
 .read-wine-fix {

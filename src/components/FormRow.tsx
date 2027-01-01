@@ -37,7 +37,8 @@ export function FormRow({ title, value, filled = false, titleId, children }: Pro
         <IconChevron className="ui-icon form-row-chevron" size={16} />
       </button>
       {opened && (
-        <div className="form-row-body" id={bodyId} hidden={!open}>
+        // A value refused at save is never left in a closed line.
+        <div className="form-row-body" id={bodyId} hidden={!open} onInvalidCapture={() => setOpen(true)}>
           {children}
         </div>
       )}

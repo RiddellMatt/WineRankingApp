@@ -6,7 +6,7 @@ import { finderCopy, finderLocked, type FinderFacts } from '../src/lib/viewfinde
 // The Add tab's frame (#1016): its words never disagree with what its button does.
 
 const FACTS: FinderFacts = {
-  mode: 'label', wish: false, tried: 8, cellarKnown: true, rated: true, quiz: false, cellarFull: false, wishlistFull: false, shelfReady: true,
+  mode: 'label', wish: false, tried: 8, cellarKnown: true, rated: true, quiz: false, cellarFull: false, wishlistFull: false, shelfReady: true, online: true,
 }
 const say = (facts: Partial<FinderFacts>) => finderCopy({ ...FACTS, ...facts })
 const all = (facts: Partial<FinderFacts>) => Object.values(say(facts)).join(' ')
@@ -58,4 +58,7 @@ test('what "still works" leaves out what does not', () => {
   assert.match(all({ ...full, shelfReady: false, wishlistFull: true }), /Menus still work\./)
   assert.match(all({ wish: true, wishlistFull: true }), /used all 5 free spots.*Menus and shelves still work\./)
   assert.match(all({ mode: 'shelf', shelfReady: false }), /takes an AI scan/)
+  // No signal: a shelf can't be read, and the offline message needs the room.
+  assert.equal(say({ ...full, online: false }).detail, '20 of 20 wines. Tap the button to go Pro.')
+  assert.doesNotMatch(all({ wish: true, wishlistFull: true, online: false }), /still work/)
 })

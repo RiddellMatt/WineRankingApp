@@ -146,23 +146,62 @@ export const check = async () => {
     }
   }
 
-  // Offline, the message never covers the camera button for good: on a phone at the
-  // usual text size it is clear at once, and at large text after a scroll.
+  // Offline, the message covers none of the ways to add a wine, at any size, without a scroll.
   for (const size of ['375x667', '430x932']) {
-    for (const textScale of [100, 150]) {
-      await withApp({ account: 'free', offline: true, size, textScale, tabBar: 'ios' }, async (page) => {
+    for (const textScale of [100, 130, 150]) {
+      for (const account of ['free', 'guest']) {
+        await withApp({ account, offline: true, size, textScale, tabBar: 'ios' }, async (page) => {
+          await openTab(page)
+          for (const kind of Object.keys(BUTTON)) {
+            await mode(page, kind)
+            for (const wish of kind === 'Label' ? [false, true] : [false]) {
+              if (wish) await press(page, 'Want to try')
+              await later(300)
+              const gap = await page.evaluate(() => {
+                const ends = [...document.querySelectorAll('.finder-controls button')].map((button) => button.getBoundingClientRect().bottom)
+                return document.querySelector('.offline-banner').getBoundingClientRect().top - Math.max(...ends)
+              })
+              assert.ok(gap >= 0, `offline ${account} ${size} ${textScale}% ${kind}${wish ? ', to try' : ''}: clear without a scroll (${gap})`)
+            }
+          }
+        })
+      }
+    }
+  }
+
+  // The way to Pro under the buttons takes taps over its whole 44px, and "Example" touches no corner.
+  for (const size of ['375x667', '430x932']) {
+    for (const textScale of [100, 130, 150]) {
+      await withApp({ account: 'guest', size, textScale, tabBar: 'ios' }, async (page) => {
         await openTab(page)
+        const tall = await page.locator('.menu-scan-note .link-btn').evaluate((link) => {
+          const { left, width, top, bottom } = link.getBoundingClientRect()
+          let hit = 0
+          for (let y = top - 30; y < bottom + 30; y++) if (link.contains(document.elementFromPoint(left + width / 2, y))) hit++
+          return hit
+        })
+        assert.ok(tall >= 44, `${size} ${textScale}%: Pro includes, ${tall}px`)
         for (const kind of Object.keys(BUTTON)) {
           await mode(page, kind)
-          await later(300)
-          const gap = () => page.evaluate(() => document.querySelector('.offline-banner').getBoundingClientRect().top - document.querySelector('.finder-shutter').getBoundingClientRect().bottom)
-          const where = `offline ${size} ${textScale}% ${kind}`
-          if (textScale === 100) assert.ok((await gap()) >= 0, `${where}: clear without a scroll (${await gap()})`)
-          await page.locator('.content').evaluate((box) => (box.scrollTop = box.scrollHeight))
-          assert.ok((await gap()) >= 0, `${where}: clear at the end of the page (${await gap()})`)
-          await page.locator('.content').evaluate((box) => (box.scrollTop = 0))
+          const touching = await page.evaluate(() => {
+            const [word, corners] = ['.finder-example', '.finder-corners'].map((part) => document.querySelector(part).getBoundingClientRect())
+            return word.right > corners.left && word.bottom > corners.top
+          })
+          assert.equal(touching, false, `${size} ${textScale}% ${kind}: "Example" and the frame's corner`)
         }
       })
     }
   }
+
+  // A menu being read on the phone says so on Menu only.
+  await withApp({ account: 'guest', tabBar: 'ios', aiScan: 'off', routes }, async (page) => {
+    await openTab(page)
+    await mode(page, 'Menu')
+    const { chooser } = await asked(page, 'Scan a menu')
+    await chooser.setFiles(await photo(page))
+    await page.getByRole('heading', { name: /^Reading menu…/ }).waitFor()
+    await mode(page, 'Shelf')
+    await page.getByRole('heading', { name: 'Which one should you buy?' }).waitFor({ timeout: 1500 })
+    assert.equal(await page.getByText(/Reading menu/).count(), 0)
+  })
 }

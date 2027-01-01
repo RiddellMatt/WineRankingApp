@@ -142,7 +142,7 @@ const PICTURES = { label: LabelPicture, menu: MenuPicture, shelf: ShelfPicture }
 export function ViewfinderPicture({ mode }: { mode: FinderMode }) {
   const Picture = PICTURES[mode]
   return (
-    <div className="finder-picture">
+    <div className={`finder-picture${mode === 'label' ? ' is-label' : ''}`}>
       <span className="finder-example" aria-hidden="true">
         Example
       </span>

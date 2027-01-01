@@ -117,10 +117,14 @@ test('the last stop: nothing is uploaded unless the account signed in said yes',
   app.chooseAiScan('ann', true, { from: 'settings' })
   await app.buildAiScanInvokeBody(photo)
   assert.equal(uploads.length, 1)
+  await assert.rejects(app.buildAiScanInvokeBody(photo, 'bob'))
+  assert.equal(uploads.length, 1)
+  await app.buildAiScanInvokeBody(photo, 'ann')
+  assert.equal(uploads.length, 2)
   // Someone else signs in while a photo is on its way.
   signedIn = 'bob'
   await assert.rejects(app.buildAiScanInvokeBody(photo))
-  assert.equal(uploads.length, 1)
+  assert.equal(uploads.length, 2)
 })
 
 test('the last stop fails closed when who is signed in is not known', async () => {

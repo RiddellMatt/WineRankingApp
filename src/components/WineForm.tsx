@@ -90,6 +90,8 @@ import { fetchFriendships, friendDisplayLabel, type FriendProfile } from '../lib
 import { normalizeWithFriendIds } from '../lib/wineWithFriends'
 import { CloseButton } from './CloseButton'
 import { FormRow } from './FormRow'
+import { fieldProblem } from '../lib/fieldProblem'
+import type { OneUsePhoto } from '../lib/oneUsePhoto'
 import { showInScrollBox, showWhileOpening } from '../lib/showInScrollBox'
 import { askDiscard, DISCARD_CHANGES, useTabTap } from '../lib/tabTap'
 import { hasUnsavedWine, type WineFormInput } from '../lib/unsavedWine'
@@ -125,8 +127,8 @@ interface Props {
   onUpgrade?: (source: 'label_scan' | 'tasting_tags' | 'predicted_score') => void
   /** Open the label scan file picker once when adding a new wine. */
   autoOpenScan?: boolean
-  /** The photo of a label, taken before this form opened: it is read at once. */
-  scanFile?: File | null
+  /** The photo of a label, taken before this form opened: a new wine reads it at once, and it can't be read again. */
+  scanPhoto?: OneUsePhoto | null
   /** Open at the note, ready to type, or at the photos. */
   openAt?: 'note' | 'photos'
   userId?: string
@@ -161,7 +163,7 @@ export function WineForm({
   cloudConfigured = false,
   onUpgrade,
   autoOpenScan = false,
-  scanFile = null,
+  scanPhoto = null,
   openAt,
   userId,
   cantConnect = false,
@@ -185,6 +187,8 @@ export function WineForm({
   /** The type the person tapped: a scan never changes it, even one that was already reading (#745). */
   const tappedTypeRef = useRef<WineType | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(editingExisting)
+  const [detailsOpened, setDetailsOpened] = useState(detailsOpen)
+  if (detailsOpen && !detailsOpened) setDetailsOpened(true)
   const [varietal, setVarietal] = useState(initial?.varietal ?? '')
   const [region, setRegion] = useState(initial?.region ?? '')
   const initialPrices = resolveWinePrices(initial ?? {})
@@ -228,6 +232,8 @@ export function WineForm({
   )
   const [acceptedFriends, setAcceptedFriends] = useState<FriendProfile[]>([])
   const [error, setError] = useState('')
+  /** What the last save was refused for, until something is changed. */
+  const [wrong, setWrong] = useState<{ field: HTMLInputElement } | null>(null)
   const [scanState, setScanState] = useState<'idle' | 'scanning' | 'done' | 'failed'>('idle')
   const [scanMode, setScanMode] = useState<'ai' | 'basic'>('basic')
   const [scanPct, setScanPct] = useState(0)
@@ -265,6 +271,7 @@ export function WineForm({
   const failedCardRef = useRef<HTMLDivElement>(null)
   const formBodyRef = useRef<HTMLDivElement>(null)
   const typeFieldRef = useRef<HTMLDivElement>(null)
+  const upFieldsRef = useRef<HTMLDivElement>(null)
   /** A menu or shelf wine nobody could read the type of: this form is here to ask for it. */
   const askType = Boolean(initial && !initial.type)
   /** Read from the saved wine, so moving the slider doesn't change it. */
@@ -272,6 +279,8 @@ export function WineForm({
   /** Scored before this form opened, so a comparison is offered, not asked. */
   const [openedScored] = useState(ratingEnjoyment > 0)
   const ratingRef = useRef<HTMLDivElement>(null)
+  /** A scan filled the form and its score is below what shows: a button by the save says so, until there is one. */
+  const [scoreBelow, setScoreBelow] = useState(false)
   const scanAbortRef = useRef<AbortController | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const aiScanBaselineRef = useRef<LabelScanBaseline | null>(null)
@@ -296,6 +305,14 @@ export function WineForm({
     // The photo picker hands focus back after it closes. Blur again so the
     // keyboard stays down until the person taps a field.
     const timers = [80, 320, 700].map((ms) => window.setTimeout(dismissKeyboard, ms))
+    // At large text the wine fills the form, and nothing else says there is a score to give (#1016).
+    const look = () => {
+      const [body, number] = [formBodyRef.current, ratingRef.current?.querySelector('.score-slider-head')]
+      if (!body || !number || body.scrollTop > 0) return
+      setScoreBelow(scanState === 'done' && number.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom)
+    }
+    look()
+    timers.push(window.setTimeout(look, 350))
     return () => timers.forEach((timer) => window.clearTimeout(timer))
   }, [scanState])
 
@@ -373,13 +390,21 @@ export function WineForm({
     return () => window.clearTimeout(t)
   }, [autoOpenScan, initial])
 
-  const scanFileSent = useRef(false)
-  // No dependencies: `handleScanFile` is new on every render, and the ref sends the photo once.
+  // No dependencies: `handleScanFile` is new on every render, and the photo can be taken only once.
   useEffect(() => {
-    if (!scanFile || scanFileSent.current) return
-    scanFileSent.current = true
-    void handleScanFile(scanFile)
+    const file = scanPhoto?.take(userId)
+    // For a wine that is already filled in there is nothing to read: the photo is only used up.
+    if (file && !initial) void handleScanFile(file)
   })
+
+  const accountRef = useRef(userId)
+  useEffect(() => {
+    if (accountRef.current === userId) return
+    accountRef.current = userId
+    // A photo waiting for an answer or a retry is used up too.
+    setAsking(null)
+    setScanRetryFile(null)
+  }, [userId])
 
   useEffect(() => {
     if (!userId || !signedIn || !cloudConfigured) {
@@ -700,7 +725,7 @@ export function WineForm({
     const giveBack = async (reason: string) =>
       !pro && userId !== undefined && (await giveBackScan(userId, { id: scanId, kind: 'label', reason }, freeBefore))
     try {
-      const { label, remaining } = await scanLabelWithAi(file, controller.signal, scanId)
+      const { label, remaining } = await scanLabelWithAi(file, controller.signal, scanId, userId)
       if (controller.signal.aborted) return
       answered = true
       if (!pro) setFreeScansLeft(userId, remaining)
@@ -778,7 +803,11 @@ export function WineForm({
 
   async function handleScanFile(file: File, retry = false) {
     const consent = aiScanConsent(userId)
-    if (!pro && userId && consent === 'allowed' && scanReturnsWaiting(userId) && !(await settleReturns(userId))) return
+    if (!pro && userId && consent === 'allowed' && scanReturnsWaiting(userId)) {
+      if (!(await settleReturns(userId))) return
+      // Closed meanwhile: the photo isn't sent for a form that is gone.
+      if (!mounted.current || accountRef.current !== userId) return
+    }
     // As it is now: a scan may just have been given back.
     const aiAvailable = signedIn && cloudConfigured && (pro || freeScansLeft(userId) !== 0)
     scannedFileRef.current = file
@@ -836,6 +865,13 @@ export function WineForm({
     return showWhileOpening(formBodyRef.current, openAtRef.current)
   }, [openAt])
 
+  function showScore() {
+    const [body, part] = [formBodyRef.current, ratingRef.current]
+    if (!body || !part) return
+    showInScrollBox(body, part, 'auto')
+    part.querySelector<HTMLElement>('[role=slider]')?.focus({ preventScroll: true })
+  }
+
   function reportError(message: string) {
     setError(message)
     window.requestAnimationFrame(() => {
@@ -881,10 +917,29 @@ export function WineForm({
     else showError(problem)
   }
 
-  function handleSubmit(e: FormEvent) {
+  /** A value the phone won't take, in any line that was opened: brings it into view and says what is wrong. */
+  function refused(part: HTMLElement): boolean {
+    // Each wrong one says so as it is checked, and the closed line it is in opens (`onInvalidCapture`).
+    const [field] = [...part.querySelectorAll<HTMLInputElement>('input, select, textarea')].filter((each) => !each.checkValidity())
+    if (!field) return false
+    setWrong({ field })
+    setError(fieldProblem(field))
+    return true
+  }
+
+  // After its line has opened and the message has taken its room.
+  useLayoutEffect(() => {
+    const body = formBodyRef.current
+    if (!wrong || !body) return
+    showInScrollBox(body, wrong.field.closest<HTMLElement>('.field, .repeat-pour-row') ?? wrong.field, 'auto')
+    wrong.field.focus({ preventScroll: true })
+  }, [wrong])
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     // A second tap would meet its own wine as a duplicate, or send it twice.
     if (sendingRef.current) return
+    if (refused(e.currentTarget)) return
     if (!name.trim()) {
       reportError('Give the wine a name.')
       return
@@ -1024,15 +1079,6 @@ export function WineForm({
     window.requestAnimationFrame(() => noteRef.current?.focus())
   }
 
-  // What is filled in under "More details". A scanned wine already says its own above.
-  const detailsSummary = (() => {
-    const filled = showWine ? [] : [winery.trim(), vintage.trim(), varietal.trim(), region.trim()].filter(Boolean)
-    if (filled.length > 0) return filled.join(', ')
-    const own = wishlistForm ? ['price', 'where'] : ['price', 'where', 'when', 'taste']
-    const words = (showWine ? own : ['winery', 'vintage', 'grape', 'region', ...own]).join(', ')
-    return words[0].toUpperCase() + words.slice(1)
-  })()
-
   const priceSummary = (() => {
     const [glass, bottle] = [parseOptionalPrice(glassPrice), parseOptionalPrice(bottlePrice)]
     return [
@@ -1041,8 +1087,24 @@ export function WineForm({
       ratingValue > 0 && `value ${formatScoreOutOf(ratingValue)}`,
     ].filter(Boolean).join(', ')
   })()
+
+  // What is filled in under "More details". A scanned wine already says its own above.
+  const detailsSummary = (() => {
+    const label = showWine ? [] : [winery.trim(), vintage.trim(), varietal.trim(), region.trim()]
+    const filled = [...label, purchasedAt.trim(), priceSummary].filter(Boolean)
+    if (filled.length > 0) return filled.join(', ')
+    const own = wishlistForm ? ['price', 'where'] : ['price', 'where', 'when', 'taste']
+    const words = (showWine ? own : ['winery', 'vintage', 'grape', 'region', ...own]).join(', ')
+    return words[0].toUpperCase() + words.slice(1)
+  })()
+
   const withNames = acceptedFriends.filter((friend) => withFriendIds.includes(friend.id)).map((friend) => friendDisplayLabel(friend))
 
+  const nameLabel = (
+    <label htmlFor="wine-name">
+      Wine name{isUnsure('name') && <UnsureTag />}
+    </label>
+  )
   const labelField: Record<LabelField, () => ReactNode> = {
     winery: () => (
       <label className={`field is-winery${isUnsure('winery') ? ' unsure' : ''}`}>
@@ -1068,6 +1130,7 @@ export function WineForm({
             </span>
         <input
           type="number"
+          name="vintage"
           inputMode="numeric"
           min="1900"
           max="2100"
@@ -1151,8 +1214,15 @@ export function WineForm({
       {asking && <AiScanConsentSheet kind="label" onAnswer={answerAiScan} />}
       <form
         ref={sheet.sheetRef}
-        className="modal wine-form-modal"
+        className={`modal wine-form-modal${wrong ? ' has-wrong-field' : ''}`}
+        // Checked by `refused`: the phone's own check can't point at a field in a closed line, and then says nothing.
+        noValidate
         onSubmit={handleSubmit}
+        onInput={() => {
+          if (!wrong) return
+          setWrong(null)
+          setError('')
+        }}
         onKeyDown={onFormKeyDown}
       >
         <span className="sheet-grabber" aria-hidden="true" {...sheet.dragHandleProps} />
@@ -1242,9 +1312,7 @@ export function WineForm({
                   <span />
                 )
               ) : (
-              <label htmlFor="wine-name">
-                Wine name{isUnsure('name') && <UnsureTag />}
-              </label>
+                nameLabel
               )}
               {readable && (
                 <button
@@ -1284,6 +1352,7 @@ export function WineForm({
               className={`field name-field${isUnsure('name') ? ' unsure' : ''}`}
               hidden={showWine && !checkFields.includes('name')}
             >
+              {showWine && nameLabel}
               <input
                 ref={nameInputRef}
                 id="wine-name"
@@ -1328,7 +1397,7 @@ export function WineForm({
           </div>
 
         {upFields.length > 0 && (
-          <div className={`label-fields${fixing ? '' : ' is-check'}`}>{labelFields(upFields)}</div>
+          <div ref={upFieldsRef} className={`label-fields${fixing ? '' : ' is-check'}`}>{labelFields(upFields)}</div>
         )}
 
           <div ref={typeFieldRef} className={`field type-field${showTypes ? ' open' : ''}${isUnsure('type') ? ' unsure' : ''}`}>
@@ -1374,6 +1443,8 @@ export function WineForm({
                   type="button"
                   className={`${marked && showWine ? 'btn ghost' : 'link-btn'} read-wine-fix`}
                   onClick={() => {
+                    // These fields go away now, so a year that can't be right is said here.
+                    if (upFieldsRef.current && refused(upFieldsRef.current)) return
                     if (fixing || checkFields.length > 0) {
                       setUnsureFields([])
                       setCheckFields([])
@@ -1502,22 +1573,17 @@ export function WineForm({
             type="button"
             className="form-details-toggle"
             aria-expanded={detailsOpen}
-            onClick={() => {
-              // Asked for everything: the note and the photos come with it.
-              if (!detailsOpen) {
-                setNoteOpen(true)
-                setPhotosOpen(true)
-              }
-              setDetailsOpen(!detailsOpen)
-            }}
+            // Nothing above it opens with it: this line would move from under the finger.
+            onClick={() => setDetailsOpen(!detailsOpen)}
           >
             <span className="form-details-toggle-title">{detailsOpen ? 'Fewer details' : 'More details'}</span>{' '}
             {!detailsOpen && <span className="form-details-toggle-sub">{detailsSummary}</span>}
             <IconChevron className="ui-icon form-details-chevron" size={16} />
           </button>
 
-          {detailsOpen && (
-            <div className="form-details">
+          {detailsOpened && (
+            // Once opened it stays, hidden, so what was typed in it is still checked at save.
+            <div className="form-details" hidden={!detailsOpen} onInvalidCapture={() => setDetailsOpen(true)}>
               {detailFields.length > 0 && <div className="label-fields">{labelFields(detailFields)}</div>}
               <div className="form-rows">
                 <FormRow
@@ -1544,6 +1610,7 @@ export function WineForm({
                       <span>Glass price ($)</span>
                       <input
                         type="number"
+                        name="price"
                         inputMode="decimal"
                         min="0"
                         step="0.01"
@@ -1558,6 +1625,7 @@ export function WineForm({
                       <span>Bottle price ($)</span>
                       <input
                         type="number"
+                        name="price"
                         inputMode="decimal"
                         min="0"
                         step="0.01"
@@ -1600,6 +1668,7 @@ export function WineForm({
                           <div className="repeat-pour-row" key={`${pour.triedOn ?? 'open'}-${index}`}>
                             <input
                               type="date"
+                              name="again-on"
                               aria-label={`Date for time ${index + 2}`}
                               value={pour.triedOn ?? ''}
                               max={isoDateFromLocal(new Date())}
@@ -1705,6 +1774,11 @@ export function WineForm({
             </p>
           )}
           <div className="modal-actions-buttons">
+            {scoreBelow && ratingEnjoyment === 0 && (
+              <button type="button" className="btn ghost wine-form-score" disabled={saving} onClick={showScore}>
+                Score it
+              </button>
+            )}
             <button type="submit" className="btn primary wine-form-submit" disabled={saving}>
               {saving ? 'Saving…' : submitLabel}
             </button>
