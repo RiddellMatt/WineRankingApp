@@ -21,12 +21,15 @@ export interface FinderFacts {
   wishlistFull: boolean
   /** Reading a shelf needs an AI scan: signed in, and one left. */
   shelfReady: boolean
+  /** The free plan is known to have no AI scan left, so a shelf goes to Pro (#1070). */
+  shelfNeedsPro: boolean
   /** With no signal the words are kept short: the offline message needs the room. */
   online: boolean
 }
 
-/** The free plan has no room for this wine: the button goes to Pro and not to the camera. */
-export function finderLocked({ mode, wish, cellarFull, wishlistFull }: Pick<FinderFacts, 'mode' | 'wish' | 'cellarFull' | 'wishlistFull'>): boolean {
+/** The free plan has no room for this wine, or no AI scan for this shelf: the button goes to Pro and not to the camera. */
+export function finderLocked({ mode, wish, cellarFull, wishlistFull, shelfNeedsPro }: Pick<FinderFacts, 'mode' | 'wish' | 'cellarFull' | 'wishlistFull' | 'shelfNeedsPro'>): boolean {
+  if (mode === 'shelf') return shelfNeedsPro
   return mode === 'label' && (wish ? wishlistFull : cellarFull)
 }
 
@@ -38,7 +41,7 @@ function stillWorks(things: string[]): string {
 }
 
 export function finderCopy(facts: FinderFacts): { title: string; detail: string } {
-  const { mode, wish, tried, cellarKnown, rated, quiz, cellarFull, wishlistFull, shelfReady, online } = facts
+  const { mode, wish, tried, cellarKnown, rated, quiz, cellarFull, wishlistFull, shelfReady, shelfNeedsPro, online } = facts
   const scans = shelfReady ? ['menus', 'shelves'] : ['menus']
   if (mode === 'label') {
     if (wish && wishlistFull) {
@@ -59,6 +62,7 @@ export function finderCopy(facts: FinderFacts): { title: string; detail: string 
     return { title: 'Point at a label', detail: 'Decanti fills it in. You give it a score.' }
   }
   const title = mode === 'menu' ? 'Which one should you order?' : 'Which one should you buy?'
+  if (mode === 'shelf' && shelfNeedsPro) return { title, detail: 'No free AI scans left. Pro includes shelf scans.' }
   if (mode === 'shelf' && !shelfReady) return { title, detail: 'Reading a shelf takes an AI scan.' }
   if (!rated && !quiz && cellarKnown) return { title, detail: 'Rate a few wines first for picks tailored to you.' }
   const by = rated || !quiz ? 'your scores' : 'your quiz answers'

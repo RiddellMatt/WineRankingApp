@@ -87,6 +87,8 @@ interface Props {
   finder?: (controls: FinderControls) => ReactNode
   /** The frame's own button goes to Pro, so the line under it doesn't offer it too. */
   goProShown?: boolean
+  /** No free AI scan is left to read a shelf with: every way to a new shelf photo opens the Pro sheet instead (#1070). */
+  shelfNeedsPro?: boolean
   wines: Wine[]
   /** Where `wines` came from: results offer an update when the cellar loads after them. */
   cellarSource: CellarSource
@@ -137,6 +139,7 @@ function scoreClass(score: number): string {
 export function MenuScan({
   finder,
   goProShown = false,
+  shelfNeedsPro = false,
   wines,
   cellarSource,
   wishlist,
@@ -520,6 +523,11 @@ export function MenuScan({
   const reading = state.phase === 'scanning' && state.mode === 'basic' ? `Reading menu… ${state.pct}%` : null
 
   function pickPhoto(mode: MenuScanMode, append = false, from: PhotoSource = 'photos') {
+    // Before the camera, not after the photo. What is on the page stays.
+    if (mode === 'shelf' && shelfNeedsPro) {
+      onUpgrade('shelf_scan')
+      return
+    }
     session.setSource(mode)
     setUpdatedSaid('')
     appendShelfRef.current = append
