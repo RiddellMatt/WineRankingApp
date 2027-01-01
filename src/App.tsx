@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { computeTastingRhythm } from './lib/tastingRhythm'
-import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineDraft, type WineType } from './types'
+import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineDraft, type WineFormPart, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError } from './lib/cellarLimits'
@@ -101,7 +101,7 @@ import { TasteQuiz } from './components/TasteQuiz'
 import { TasteQuizPrompt } from './components/TasteQuizPrompt'
 import { formatAverageNumber } from './lib/scoreScale'
 import { handleTabTap, SheetLoading } from './lib/tabTap'
-import { askConfirm, dismissToast, failureMessage, LONG_TOAST_MS, isNetworkError, isTemporaryFailure, isUnanswered, mayBeThisChange, showError, showToast } from './lib/feedback'
+import { ACTION_TOAST_MS, askConfirm, dismissToast, failureMessage, LONG_TOAST_MS, isNetworkError, isTemporaryFailure, isUnanswered, mayBeThisChange, showError, showToast } from './lib/feedback'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
 import { buildYearProgress } from './lib/yearProgress'
@@ -151,7 +151,7 @@ import {
 } from './lib/cellarSync'
 import { parseDecantiExport } from './lib/decantiExport'
 import { normalizeWinePhotos } from './lib/wineMoments'
-import { isInCellar, normalizePours, timesTried } from './lib/winePours'
+import { isInCellar, normalizePours, timesTried, withoutLoggedPour } from './lib/winePours'
 import { createFriendCircle, friendIdsOf, type FriendsRead } from './lib/friendCircle'
 import { fetchFriendships, type Friendship } from './lib/friendsDb'
 import { formatWithFriendsNames } from './lib/wineWithFriends'
@@ -561,6 +561,8 @@ export default function App() {
   const [cellarSegment, setCellarSegment] = useState<CellarSegment>('tried')
   const [formMode, setFormMode] = useState<'tried' | 'wishlist'>('tried')
   const [formOpen, setFormOpen] = useState(false)
+  /** The part of the form that was asked for, for this opening only. */
+  const [formOpenAt, setFormOpenAt] = useState<WineFormPart>()
   /** The form opens on a label scan: true asks for the photo, a file is the photo. */
   const [autoOpenScan, setAutoOpenScan] = useState<boolean | OneUsePhoto>(false)
   const [editing, setEditing] = useState<WineDraft | null>(null)
@@ -2871,9 +2873,14 @@ export default function App() {
   /**
    * False when the wine wasn't kept. `onRefused` hears it when the server refused it
    * while the screen says Pro (a purchase it hasn't caught up with), so an upgrade
-   * offer would be wrong, and the phone had no room to keep it.
+   * offer would be wrong, and the phone had no room to keep it. `onKept` hears it when
+   * the send failed and the wine waits on this phone.
    */
-  async function persistWine(wine: Wine, onRefused: (message: string) => void = showError): Promise<boolean> {
+  async function persistWine(
+    wine: Wine,
+    onRefused: (message: string) => void = showError,
+    onKept: (message: string, error: unknown) => void = showError,
+  ): Promise<boolean> {
     const previousWines = winesRef.current
     noRoomRef.current.delete(wine.id)
     // Build the next cellar here, not inside a setWines updater: React can run
@@ -3028,7 +3035,7 @@ export default function App() {
         // Someone else has the app open now: it waits for its own account, and is no news to them.
         if (accountRef.current !== cloudUser.id) return false
         noteDirectFailure(cloudUser.id, [wine.id])
-        showError(
+        onKept(
           isNetworkError(e) && !canTry()
             ? needsProLinked(wine, newlyTried)
               ? SAVED_UNTIL_PRO
@@ -3331,16 +3338,66 @@ export default function App() {
   const flushCellarOutboxRef = useRef(flushCellarOutbox)
   flushCellarOutboxRef.current = flushCellarOutbox
 
+  const persistWineRef = useRef(persistWine)
+  persistWineRef.current = persistWine
+
+  /** The "Had it again" message on screen, whose Undo takes that one back. */
+  const pourToastRef = useRef<number | null>(null)
+  /** From here the dates can be changed by hand, so Undo no longer knows which one it logged. */
+  function dropPourUndo() {
+    if (pourToastRef.current !== null) dismissToast(pourToastRef.current)
+    pourToastRef.current = null
+  }
+  useEffect(() => {
+    if (formOpen) dropPourUndo()
+    else setFormOpenAt(undefined)
+  }, [formOpen])
+
   /** "Had it again" on the wine details: one more pour, dated today, without the form. */
   async function handlePourAgain(wine: Wine) {
     const now = new Date()
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    const next = { ...wine, pours: [...normalizePours(wine.pours), { triedOn: today }] }
-    if (!(await persistWine(applyCompositeRating(next, rankingPreference)))) return
+    const next = applyCompositeRating({ ...wine, pours: [...normalizePours(wine.pours), { triedOn: today }] }, rankingPreference)
+    const userId = accountRef.current
+    const undo = { label: 'Undo', run: () => accountRef.current === userId && void undoPourAgain(wine, next) }
+    // Offline it is short: the message stays ten seconds, and the line under it says the rest.
+    const say = (where?: string) => {
+      const logged = `${where === SAVED_ON_PHONE ? 'Saved on this phone' : 'Logged'}. You've had it ${timesTried(next)} times.`
+      const words = where && where !== SAVED_ON_PHONE ? `${logged} ${where}` : logged
+      return (pourToastRef.current = showToast(words, 'info', ACTION_TOAST_MS, undo))
+    }
+    let toast = 0
+    const saving = persistWine(next, undefined, (message, error) => {
+      console.warn(message, error)
+      // With Undo still there, unless it was used or went since.
+      if (pourToastRef.current === toast) say(message)
+      else showError(message)
+    })
+    // Said at once: the count it changes can be below what shows, and a second tap would log a second date.
     hapticSuccess()
-    const logged = `Logged. You've had it ${timesTried(next)} times.`
-    showToast(awayRef.current ? `${logged} ${needsProLinked(next, false) ? SAVED_UNTIL_PRO : SAVED_ON_PHONE}` : logged)
-    track({ name: 'pour_logged', props: { times: timesTried(next), source: 'details' } })
+    toast = say(awayRef.current ? (needsProLinked(next, false) ? SAVED_UNTIL_PRO : SAVED_ON_PHONE) : undefined)
+    if (await saving) track({ name: 'pour_logged', props: { times: timesTried(next), source: 'details' } })
+    else dismissToast(toast)
+  }
+
+  async function undoPourAgain(before: Wine, logged: Wine) {
+    pourToastRef.current = null
+    const now = winesRef.current.find((wine) => wine.id === before.id)
+    if (!now) return
+    const restored = withoutLoggedPour(now, before, logged)
+    if (!restored) {
+      showToast("This wine's dates have changed since, so none was removed. Edit has them all.")
+      return
+    }
+    const times = timesTried(restored)
+    const say = (here: boolean) => showToast(`Undone${here ? ' on this phone' : ''}. You've had it ${times === 1 ? 'once' : `${times} times`}.`)
+    const saving = persistWineRef.current(restored, undefined, (message, error) => {
+      console.warn(message, error)
+      say(true)
+    })
+    // The first tap offline may be what finds the connection gone, so the phone's own word counts too.
+    say(awayRef.current !== null || navigator.onLine === false)
+    await saving
   }
 
   async function handleToggleFavorite(wine: Wine) {
@@ -4385,9 +4442,10 @@ export default function App() {
                       withFriendsLabel={formatWithFriendsNames(wine, friendNameById)}
                       activeTagFilter={tagFilter}
                       onTagFilter={(id) => setTagFilter(tagFilter === id ? null : id)}
-                      onEdit={() => {
+                      onEdit={(at) => {
                         setFormMode('tried')
                         setEditing(wine)
+                        setFormOpenAt(at)
                         setFormCreate(false)
                         setFormOpen(true)
                       }}
@@ -4511,6 +4569,7 @@ export default function App() {
           onClose={closeForm}
           createNew={formCreate}
           fromScan={formCreate && formFromScan}
+          openAt={formOpenAt}
           rankingPreference={rankingPreference}
           pro={pro}
           signedIn={Boolean(cloudUser)}

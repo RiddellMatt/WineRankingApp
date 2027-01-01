@@ -11,6 +11,13 @@ export interface ToastRequest {
   tone: ToastTone
   /** How long it stays, when not the usual time. */
   ms?: number
+  /** One thing to do about it, in place of OK: "Undo". */
+  action?: ToastAction
+}
+
+export interface ToastAction {
+  label: string
+  run: () => void
 }
 
 export interface ConfirmRequest {
@@ -28,7 +35,7 @@ export interface ConfirmRequest {
 type Listener = {
   toast: (toast: ToastRequest) => void
   confirm: (request: ConfirmRequest) => void
-  dismiss: () => void
+  dismiss: (id?: number) => void
 }
 
 let listener: Listener | null = null
@@ -39,20 +46,23 @@ export function setFeedbackListener(next: Listener | null): void {
   listener = next
 }
 
-/** Takes away the toast on screen: it was about an account that has just closed. */
-export function dismissToast(): void {
-  listener?.dismiss()
+/** Takes away the toast on screen: it was about an account that has just closed. With an id, only that toast. */
+export function dismissToast(id?: number): void {
+  listener?.dismiss(id)
 }
 
 /** For a toast that must be read, such as why a different account opened. It can be dismissed sooner. */
 export const LONG_TOAST_MS = 15_000
 
-export function showToast(message: string, tone: ToastTone = 'info', ms?: number): void {
-  if (!listener) {
-    console.warn(message)
-    return
-  }
-  listener.toast({ id: nextId++, message, tone, ms })
+/** For a toast with something to tap: long enough to read it, see the slip and reach it. */
+export const ACTION_TOAST_MS = 10_000
+
+/** Returns the toast's id, for `dismissToast`. */
+export function showToast(message: string, tone: ToastTone = 'info', ms?: number, action?: ToastAction): number {
+  const id = nextId++
+  if (listener) listener.toast({ id, message, tone, ms, action })
+  else console.warn(message)
+  return id
 }
 
 export function showError(message: string, error?: unknown): void {

@@ -79,3 +79,21 @@ test('the same name and producer is a duplicate, a different vintage is not', ()
     undefined,
   )
 })
+
+test('Undo of "Had it again" puts the dates back as they were, and keeps what else changed since (#1015)', () => {
+  const before = wine({ pours: [{ triedOn: '2026-12-31' }] })
+  const logged = { ...before, pours: [...before.pours, { triedOn: '2026-12-31' }] }
+  assert.deepEqual(pours.withoutLoggedPour(logged, before, logged), before)
+  // As the server answers: new arrays, and a heart tapped meanwhile.
+  const now = { ...structuredClone(logged), ratingBuyAgain: 10 }
+  assert.deepEqual(pours.withoutLoggedPour(now, before, logged), { ...before, ratingBuyAgain: 10 })
+})
+
+test('Undo of "Had it again" takes nothing off once the dates changed another way (#1015)', () => {
+  const before = wine({ pours: [] })
+  const logged = { ...before, pours: [{ triedOn: '2026-12-31' }] }
+  const dates = (...days: string[]) => ({ ...before, pours: days.map((triedOn) => ({ triedOn })) })
+  for (const now of [dates(), dates('2026-12-31', '2026-12-31'), dates('2026-11-01', '2026-12-31'), dates('2026-12-30')]) {
+    assert.equal(pours.withoutLoggedPour(now, before, logged), null)
+  }
+})

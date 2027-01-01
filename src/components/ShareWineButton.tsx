@@ -10,9 +10,11 @@ interface Props {
   attribution?: string
   className?: string
   compact?: boolean
+  /** The word "Share" under the icon. */
+  labelled?: boolean
 }
 
-export function ShareWineButton({ wine, score, attribution, className = '', compact = false }: Props) {
+export function ShareWineButton({ wine, score, attribution, className = '', compact = false, labelled = false }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false)
 
   const input: ShareWineCardInput = { wine, score, attribution }
@@ -47,7 +49,8 @@ export function ShareWineButton({ wine, score, attribution, className = '', comp
         aria-label={`Share ${wine.name}`}
         title="Share wine card"
       >
-        <IconShare />
+        <IconShare size={labelled ? 20 : undefined} />
+        {labelled && 'Share'}
       </button>
       <ShareWineCardSheet open={sheetOpen} input={input} onClose={() => setSheetOpen(false)} />
     </>

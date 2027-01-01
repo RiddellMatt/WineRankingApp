@@ -95,4 +95,7 @@ export interface Wine {
 /** A wine that isn't saved yet. The type can be unknown until the person picks one. */
 export type WineDraft = Omit<Wine, 'type'> & { type: WineType | null }
 
+/** A part of the wine form that another screen can open it at. */
+export type WineFormPart = 'note' | 'photos'
+
 export type SortKey = 'rating' | 'name' | 'vintage' | 'price' | 'addedAt'

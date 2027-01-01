@@ -45,8 +45,7 @@ export const DETAIL_WINE = 'Barolo'
 const BY_SET = {
   'ios-6.9': {
     [DETAIL_WINE]: {
-      notes: 'Rose, dried cherry and a little tar. Opened up after an hour in the glass, and was even better with the mushroom risotto.',
-      with_friend_ids: [MAREN.id],
+      notes: 'Rose, dried cherry and a little tar. Opened up after an hour in the glass, and was even better with the mushroom risotto. Worth buying again for the next birthday.',
     },
     'Riesling Kabinett': { name: 'Riesling Kabinett Trocken Alte Reben' },
   },
@@ -59,6 +58,8 @@ const CELLAR = [
     rating_value: 9,
     notes: 'Rose, dried cherry and a little tar.',
     purchased_at: 'Trattoria Ombrevia, Chicago, Illinois',
+    // Also what makes the sheet's last whole line meet its footer.
+    with_friend_ids: [MAREN.id],
     tasting_tags: ['floral', 'earthy'],
   }],
   ['Pinot Noir', 'Tamsin Hollow', 2021, 'Red', 'Pinot Noir', 'Sonoma, California', 46, 9.5, 12, { purchased_at: 'Lantern & Quill, San Francisco, California' }],

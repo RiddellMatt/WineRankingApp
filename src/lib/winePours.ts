@@ -33,6 +33,16 @@ export function tastingMoments(wine: Pick<Wine, 'status' | 'triedOn' | 'pours'>)
   return [{ triedOn: normalizeTriedOn(wine.triedOn) }, ...normalizePours(wine.pours)]
 }
 
+/**
+ * The wine as it is now, with the dates it had before "Had it again" was tapped
+ * (#1015). Null when its dates aren't the ones that tap left: someone changed them
+ * another way since, and no date of theirs is taken off.
+ */
+export function withoutLoggedPour(now: Wine, before: Wine, logged: Wine): Wine | null {
+  const dates = (wine: Wine) => JSON.stringify(normalizePours(wine.pours))
+  return dates(now) === dates(logged) ? { ...now, pours: before.pours } : null
+}
+
 function identityText(value: string): string {
   return value
     .normalize('NFD')

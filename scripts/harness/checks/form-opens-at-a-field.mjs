@@ -6,7 +6,7 @@ import { loadPlaywright } from '../index.mjs'
 
 export const name = 'The wine form opens at the note, ready to type, or at the photos, for the buttons on a wine’s details (#1015, #1016)'
 
-// Nothing in the app opens it this way yet, so the real form is put on a page of its own.
+// The buttons themselves are in wine-details-opening. Here the form is on a page of its own, so each kind of wine can be tried.
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const ENTRY = '/form-at-a-field.tsx'
 const PAGE = `
