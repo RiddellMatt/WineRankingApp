@@ -103,19 +103,27 @@ export const check = async () => {
   const server = planServer('pro')
   const held = holdReads(server)
   await withApp({ account: 'pro', routes: server.routes, ...looks[0] }, async (page) => {
+    page.on('request', (r) => { if (/rest|auth|functions/.test(r.url())) console.log('REQ', Date.now() % 1e6, r.method(), new URL(r.url()).pathname, new URL(r.url()).search.slice(0, 50)) })
+    page.on('requestfailed', (r) => { if (r.url().includes(PROFILES)) console.log('ABORT', Date.now() % 1e6) })
     const card = page.getByRole('alert').filter({ hasText: MESSAGE })
     const again = card.getByRole('button', { name: 'Try again' })
     const field = page.getByLabel('Display name')
 
     // A first load that is slow says nothing, however long it takes, until it fails.
     held.at(1, DOWN)
+    console.log('STEP', 112, Date.now() % 1e6)
     await page.reload()
+    console.log('STEP', 113, Date.now() % 1e6)
     await held.asked
+    console.log('STEP', 114, Date.now() % 1e6)
     await openEditProfile(page)
+    console.log('STEP', 115, Date.now() % 1e6)
     await later(12_000)
     assert.equal(await card.count(), 0, 'a slow first load')
     server.down = DOWN
+    console.log('STEP', 118, Date.now() % 1e6)
     await held.release()
+    console.log('STEP', 119, Date.now() % 1e6)
     await again.waitFor()
     server.down = undefined
 
@@ -123,33 +131,47 @@ export const check = async () => {
     const abandoned = []
     for (let tries = 0; tries < 2; tries++) {
       held.at(1)
+      console.log('STEP', 126, Date.now() % 1e6)
       await again.click()
+      console.log('STEP', 127, Date.now() % 1e6)
       await held.asked
       assert.equal(await card.getByRole('button').innerText(), 'Trying…')
       assert.ok(await card.getByRole('button').isDisabled())
       abandoned.push(held.release)
+      console.log('STEP', 131, Date.now() % 1e6)
       await again.waitFor({ timeout: 15_000 })
       assert.ok(await again.isEnabled())
     }
     const [answerFirst, answerSecond] = abandoned
 
+    console.log('STEP', 136, Date.now() % 1e6)
     await again.click()
+    console.log('STEP', 137, Date.now() % 1e6)
     await page.waitForFunction(() => document.querySelector('.account-profile-form input').value === 'Harper Ness')
     assert.equal(await card.count(), 0, 'loaded by a third read')
 
     // The abandoned reads answer late, with the name as it was: neither what is typed nor what is saved changes.
+    console.log('STEP', 141, Date.now() % 1e6)
     await field.fill('Harper typing')
+    console.log('STEP', 142, Date.now() % 1e6)
     await answerFirst()
+    console.log('STEP', 143, Date.now() % 1e6)
     await later(1000)
     assert.equal(await field.inputValue(), 'Harper typing')
+    console.log('STEP', 145, Date.now() % 1e6)
     await field.fill('Harper N')
+    console.log('STEP', 146, Date.now() % 1e6)
     await page.getByRole('button', { name: 'Save name' }).click()
+    console.log('STEP', 147, Date.now() % 1e6)
     await page.getByText('Display name saved.').waitFor()
+    console.log('STEP', 148, Date.now() % 1e6)
     await answerSecond()
+    console.log('STEP', 149, Date.now() % 1e6)
     await later(1000)
     assert.deepEqual([await field.inputValue(), await card.count()], ['Harper N', 0])
   })
 
+  console.log('STEP', 153, Date.now() % 1e6)
   await slowFollowUp()
 }
 
@@ -160,16 +182,24 @@ const slowFollowUp = async () => {
   await withApp({ account: 'free', routes: server.routes, ...looks[0] }, async (page) => {
     const card = page.getByRole('alert').filter({ hasText: MESSAGE })
     server.down = DOWN
+    console.log('STEP', 163, Date.now() % 1e6)
     await page.reload()
+    console.log('STEP', 164, Date.now() % 1e6)
     await openEditProfile(page)
+    console.log('STEP', 165, Date.now() % 1e6)
     await card.waitFor()
     server.down = undefined
     held.at(2)
+    console.log('STEP', 168, Date.now() % 1e6)
     await card.getByRole('button', { name: 'Try again' }).click()
+    console.log('STEP', 169, Date.now() % 1e6)
     await held.asked
+    console.log('STEP', 170, Date.now() % 1e6)
     await later(12_000)
     assert.equal(await card.count(), 0, 'first read answered, follow-up held')
+    console.log('STEP', 172, Date.now() % 1e6)
     await held.release()
+    console.log('STEP', 173, Date.now() % 1e6)
     await page.waitForFunction(() => document.querySelector('.account-profile-form input').value !== '')
   })
 }
