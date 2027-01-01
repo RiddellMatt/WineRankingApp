@@ -41,11 +41,13 @@ export const SHOTS = [
     id: '01-menu-scan',
     account: 'pro',
     note: 'Likely scores and “Save to try” need Decanti Pro.',
-    scroll: { 'ios-6.3': 11 },
+    // Back to the top: the list is too short there to bring its heading under the header.
+    scroll: { 'ios-6.3': -200 },
     caption: 'Scan a wine list. See what matches your taste.',
     alt: 'Wine list scan: bottles with match percentages, reasons and your likely score. Likely scores and “Save to try” need Decanti Pro.',
     async open(page) {
       await goTo(page, 'Add')
+      await page.locator('.finder-modes').getByText('Menu', { exact: true }).click()
       await page.locator('.menu-scan input[type=file]').first().setInputFiles({ name: 'list.png', mimeType: 'image/png', buffer: PHOTO })
       await page.locator('.menu-result').first().waitFor()
     },
