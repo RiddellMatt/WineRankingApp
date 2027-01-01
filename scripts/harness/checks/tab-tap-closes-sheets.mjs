@@ -487,7 +487,7 @@ async function plainSheets(options, where) {
       'the shop age check': async () => {
         await tapTab(page, 'Cellar')
         await button(page, 'Photo One, show details').click()
-        await page.getByRole('button', { name: /^Find Photo One/ }).first().click()
+        await page.getByRole('button', { name: /^Find a bottle on .*, Photo One$/ }).first().click()
         await page.locator('#shop-age-title').waitFor()
       },
       'the cellar share card': async () => {
