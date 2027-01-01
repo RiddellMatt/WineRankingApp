@@ -7,7 +7,7 @@ const server: ViteDevServer = await createServer({
   appType: 'custom',
   logLevel: 'error',
 })
-const { rankPlacement, rankHeadline } = await server.ssrLoadModule('/src/lib/rankReveal.ts')
+const { isFirstScore, rankPlacement, rankHeadline } = await server.ssrLoadModule('/src/lib/rankReveal.ts')
 const { compareByRank } = await server.ssrLoadModule('/src/lib/ranking.ts')
 
 test.after(async () => {
@@ -76,4 +76,18 @@ test('a new wine in second or third place says so, once there are more than thre
   // With three or fewer wines, every place is on the podium.
   const small = rankPlacement([wine('a', 9)], wine('new', 8), 'enjoyment')
   assert.equal(rankHeadline(small), '#2 of 2')
+})
+
+test('only the first score of a tried wine counts as a first score (#1118)', () => {
+  const first = (before: unknown, saved: unknown) => isFirstScore(before, saved, 'taste_first')
+  const unrated = wine('Later', 0)
+  assert.equal(first([...cellar, unrated], wine('Later', 8)), true)
+  assert.equal(first([unrated], wine('Later', 8)), true)
+  // Saved again without a score, or a score changed.
+  assert.equal(first([unrated], unrated), false)
+  assert.equal(first(cellar, wine('Chianti', 10)), false)
+  // Not in the cellar yet, or still to try: those are new wines.
+  assert.equal(first(cellar, wine('Malbec', 8)), false)
+  assert.equal(first([{ ...unrated, status: 'wishlist' }], wine('Later', 8)), false)
+  assert.equal(first([unrated], { ...wine('Later', 8), status: 'wishlist' }), false)
 })
