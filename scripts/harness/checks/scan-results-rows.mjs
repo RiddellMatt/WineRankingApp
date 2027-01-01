@@ -211,6 +211,14 @@ export const check = async () => {
     assert.match(await page.locator('.menu-results').innerText(), /Soft cherry, a little smoke/)
   })
 
+  // That doesn't open it for a free account with no scans left.
+  const locked = { 'POST /functions/v1/scan-menu': { wines: [MERLOT], remaining: 0 }, 'HEAD /rest/v1/menu_scan_usage': () => ({ headers: { 'content-range': '*/0' }, body: '' }) }
+  await withApp({ ...pro({ size: '375x667', theme: 'red', textScale: 100 }, [MERLOT], locked), account: 'free' }, async (page) => {
+    await scan(page)
+    assert.equal(await page.locator('.menu-result.is-locked').count(), 1)
+    assert.equal(await page.locator('.menu-detail, .menu-save-btn, .menu-desc').count(), 0, 'a locked wine alone on the list is open')
+  })
+
   // Free with scans left: the locked line on the top pick, and on another wine after a tap.
   const LOCK = /See how much you'd like it/
   await withApp({ ...pro({ size: '375x667', theme: 'red', textScale: 100 }, MENU, { 'HEAD /rest/v1/menu_scan_usage': () => ({ headers: { 'content-range': '*/0' }, body: '' }), 'POST /functions/v1/scan-menu': { wines: MENU, remaining: 3 } }), account: 'free' }, async (page) => {

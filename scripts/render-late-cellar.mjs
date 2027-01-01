@@ -51,9 +51,13 @@ const cards = (page) => page.locator('.menu-result').evaluateAll((els) => els.ma
   match: el.querySelector('.menu-score')?.getAttribute('aria-label') ?? null,
   top: el.querySelectorAll('.best-pick').length > 0,
   owned: /In your cellar/.test(el.querySelector('.menu-save-btn')?.innerText ?? ''),
-  unknown: el.innerText.includes('Not enough to score this one'),
+  unknown: el.innerText.includes('Not enough to match this one'),
 })))
 const card = (page, name) => page.locator('.menu-result', { hasText: name })
+/** The buttons, and "In your cellar" on one, are in the part of a wine that a tap opens (#1017). */
+const openAll = (page) => page.evaluate(() => document.querySelectorAll('.menu-open[aria-expanded=false]').forEach((button) => button.click()))
+/** The last wine with its buttons showing: the most there is to reach at the end of the page. */
+const openLast = (page) => page.locator('.menu-open[aria-expanded=false]').last().evaluate((button) => button.click())
 const offer = (page) => page.locator('.floating-offer')
 const said = (page) => page.locator('.menu-scan > [role=status]').innerText()
 const names = (list) => list.map((c) => c.name)
@@ -197,6 +201,7 @@ async function asScannedNow(page, mode) {
   await choose(page, mode)
   await page.locator('.scan-pour-overlay').waitFor({ state: 'detached' }).catch(() => {})
   await page.waitForTimeout(500)
+  await openAll(page)
   return cards(page)
 }
 
@@ -205,6 +210,7 @@ for (const size of ['375x667', '430x932']) {
     await run(`after-${size}-${theme}`, { size, theme, scans: answers(MENU) }, async (page, { cellar, seen, shot }) => {
       await choose(page, 'menu')
       await page.locator('.menu-score').first().waitFor()
+      await openAll(page)
       const first = await cards(page)
       const rated = first.find((c) => /Grande/.test(c.name))
       assert.ok(rated.unknown && !rated.match, 'the case needs a ranked list with this wine unknown')
@@ -238,6 +244,7 @@ for (const [name, theme, webkit] of [['tap-375-150-red', 'red', false], ['tap-37
     if (webkit) await noAnchoring(page)
     await choose(page, 'menu')
     await page.locator('.menu-score').first().waitFor()
+    await openAll(page)
     const save = card(page, 'Second Row Merlot').getByRole('button', { name: 'Save to try' })
     await save.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await page.waitForTimeout(300)
@@ -263,6 +270,7 @@ for (const size of ['375x667', '430x932']) {
         await headerInPlace(page, 'before a scan')
         await choose(page, 'menu')
         await page.locator('.menu-result').first().waitFor()
+        await openLast(page)
         await page.waitForTimeout(500)
         await headerInPlace(page, 'after a scan')
         await offeredWithoutMoving(page, cellar)
@@ -302,6 +310,7 @@ for (const [size, theme, textScale, tabBar] of [['375x667', 'red', 100, null], [
         if (anchoring === 'off') await noAnchoring(page)
         await choose(page, 'menu')
         await page.locator('.menu-score').first().waitFor()
+        await openLast(page)
         await page.waitForTimeout(400)
         await scrollTo(page, place)
         await offeredWithoutMoving(page, cellar)
@@ -395,6 +404,7 @@ for (const [size, theme, textScale, tabBar] of [['375x667', 'white', 100, null],
     await ad(60)
     await choose(page, 'menu')
     await page.locator('.menu-score').first().waitFor()
+    await openLast(page)
     await page.waitForTimeout(400)
     await offeredWithoutMoving(page, cellar)
     await shot('offer')
@@ -413,6 +423,7 @@ for (const [size, theme, textScale, tabBar] of [['375x667', 'red', 100, null], [
   await run(`offline-${size}-${textScale}`, { size, theme, textScale, tabBar, copy: CELLAR, scans: answers(LIST) }, async (page, { shot }) => {
     await choose(page, 'menu')
     await offer(page).waitFor()
+    await openLast(page)
     await page.waitForTimeout(800)
     const box = () => page.locator('.floating-offer > .toast').boundingBox()
     const before = await box()
@@ -451,7 +462,9 @@ await run('copy-then-account', { copy: [CELLAR[1]], scans: answers(MENU) }, asyn
   await offer(page).waitFor()
   await update(page)
   await offeredWithoutMoving(page, cellar)
-  const after = await update(page)
+  await update(page)
+  await openAll(page)
+  const after = await cards(page)
   assert.equal(after[0].match, '90% match')
   assert.deepEqual(await asScannedNow(page, 'menu'), after)
 })
@@ -467,6 +480,7 @@ await run('during-menu', { scans: async (n) => {
   await page.waitForTimeout(1000)
   during.open()
   await page.locator('.menu-score').first().waitFor()
+  await openAll(page)
   const after = await cards(page)
   assert.equal(after[0].match, '90% match')
   assert.equal(await offer(page).count(), 0)
@@ -514,6 +528,8 @@ await run('during-basic', { account: 'free', scans: answers(MENU) }, async (page
   await paper.setContent(`<body style="font:34px Georgia;background:#fff;padding:40px;width:900px">${MENU.map((w) => `<p>${w.vintage} ${w.name} ${w.price.slice(1)}</p>`).join('')}`)
   const buffer = await paper.screenshot()
   await paper.close()
+  // The frame says it is reading in the mode the photo is for.
+  await page.locator('.finder-modes').getByText('Menu', { exact: true }).click()
   await choose(page, 'menu', buffer)
   await page.getByText('Reading menu…').waitFor()
   cellar.open()
@@ -529,6 +545,7 @@ await run('during-basic', { account: 'free', scans: answers(MENU) }, async (page
 await run('nothing-changes', { rows: [], scans: answers(MENU) }, async (page, { cellar, shot }) => {
   await choose(page, 'menu')
   await page.locator('.menu-score').first().waitFor()
+  await openAll(page)
   await card(page, 'Pinot Noir').locator('.menu-taste-toggle').click()
   await page.waitForTimeout(500)
   await card(page, 'House Pour').evaluate((el) => el.scrollIntoView({ block: 'end' }))
@@ -552,6 +569,7 @@ await run('own-save', { scans: answers(MENU) }, async (page, { cellar }) => {
   await page.locator('.menu-score').first().waitFor()
   await offeredWithoutMoving(page, cellar)
   await update(page)
+  await openAll(page)
   const before = await cards(page)
   const saved = page.waitForResponse((r) => r.request().method() === 'POST' && /\/rest\/v1\/wines/.test(r.url()))
   await card(page, 'Pinot Noir').getByRole('button', { name: 'Save to try' }).click()
@@ -577,6 +595,7 @@ await run('account-switch', {
   await choose(page, 'menu')
   await page.locator('.menu-score').first().waitFor()
   assert.equal((await cards(page))[0].match, '90% match')
+  await openAll(page)
   await page.getByRole('button', { name: 'Save · Pro' }).first().click()
   await page.getByRole('button', { name: 'Save your account to continue' }).click()
   await page.getByRole('dialog', { name: 'Save your account' }).waitFor()

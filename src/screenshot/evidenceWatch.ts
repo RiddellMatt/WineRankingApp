@@ -241,8 +241,7 @@ function ranking(): Reading[] {
 function labelProblems(button: HTMLElement): string[] {
   const label = button.textContent?.trim() ?? ''
   const box = button.getBoundingClientRect()
-  // tightCards.ts lets the longest label reach 1.25px past the inside of the border.
-  const slack = label === SAVED_LABEL ? 1.3 : 0.5
+  const slack = 0.5
   const spill = (r: DOMRect) => Math.max(box.left + 1 - r.left, r.right - box.right + 1, box.top + 1 - r.top, r.bottom - box.bottom + 1)
   const problems: string[] = []
   const icon = button.querySelector('svg')
@@ -261,7 +260,7 @@ function labelProblems(button: HTMLElement): string[] {
 
 const priceOf = (card: Element) => (card.querySelector('.menu-price-value')?.textContent ?? 'none').replace(/\s/g, '')
 
-/** Each card as it last was with "Save to try", to compare once it says "Saved to try". */
+/** Each wine as it last was, open, with "Save to try", to compare once it says "Saved to try". */
 const beforeSave = new Map<string, { size: string; boxes: number[][]; page: number; top: number; drags: number }>()
 /** Counts finger movements: between two looks with none, nothing on the screen may move. */
 let drags = 0
@@ -285,40 +284,58 @@ function menu(): Reading[] {
   const scroller = scrollerOf(list)
   let scored = 0
   if (list.scrollWidth > list.clientWidth || document.documentElement.scrollWidth > innerWidth) problems.push('it scrolls sideways')
+  // Where each price ends, and how the buttons of each open wine stand.
+  const ends = new Set<number>()
+  const shapes = new Set<string>()
+  let openOnes = 0
+  let openWithPrice = 0
   for (const card of cards) {
     const price = priceOf(card)
     const bad = (text: string) => problems.push(`${price}: ${text}`)
     const box = card.getBoundingClientRect()
     const line = one('.menu-line', card)!.getBoundingClientRect()
-    const [score, cost, value] = ['.menu-score', '.menu-price', '.menu-price-value'].map((s) => one(s, card)?.getBoundingClientRect())
+    const [score, cost, value, why] = ['.menu-score', '.menu-price', '.menu-price-value', '.menu-why'].map((s) => one(s, card)?.getBoundingClientRect())
     if (!card.matches('.is-unranked')) {
       scored += 1
       if (!score?.width) bad('no score')
       if (!cost?.width || !value?.width) bad('no price')
     }
-    if (score && cost && value) {
-      const shared = Math.min(score.bottom, cost.bottom) - Math.max(score.top, cost.top)
-      if (shared < Math.min(score.height, cost.height) / 2 || score.right > cost.left) bad('the score and price are not side by side')
-      if (Math.max(score.top, cost.top) > line.top + 4) bad('the score and price are not on the top row')
+    const overlap = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+    if (score && overlap(score, line)) bad('the score is over the name')
+    if (cost && value) {
+      if (overlap(cost, line) || (score && overlap(cost, score)) || (why && overlap(cost, why))) bad('the price is over other words')
       const text = one('.menu-price-value', card)!
       if (value.left < box.left || value.right > box.right || text.scrollWidth > text.clientWidth + 1) bad('the price is cut off')
+      const range = document.createRange()
+      range.selectNodeContents(text)
+      const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+      // The top pick is a card, with room of its own around it.
+      if (!card.matches('.is-pick')) ends.add(Math.round(value.right))
+      facts.push(`${price}=${lines === 1 ? 'one-line' : `${lines}-lines`}`)
     }
+    // The buttons are in the part a tap opens, both or neither (#1017).
+    const isOpen = one('.menu-detail', card) !== null
     const buttons = all('.menu-save-btn', card)
-    for (const button of buttons) labelProblems(button).forEach(bad)
-    const [a, b] = buttons.map((button) => button.getBoundingClientRect())
-    if (!a || !b) bad('a button is missing')
-    else {
-      const gap = Math.max(b.left - a.right, b.top - a.bottom)
-      if (gap < 4) bad(`the buttons are ${gap.toFixed(1)}px apart`)
-      if ([a, b].some((r) => r.left < box.left || r.right > box.right)) bad('a button leaves the card')
+    if (!isOpen && buttons.length > 0) bad('a closed wine has buttons')
+    if (isOpen) {
+      openOnes += 1
+      if (cost) openWithPrice += 1
+      for (const button of buttons) labelProblems(button).forEach(bad)
+      const [a, b] = buttons.map((button) => button.getBoundingClientRect())
+      if (!a || !b) bad('a button is missing')
+      else {
+        const gap = Math.max(b.left - a.right, b.top - a.bottom)
+        if (gap < 4) bad(`the buttons are ${gap.toFixed(1)}px apart`)
+        if ([a, b].some((r) => r.left < box.left || r.right > box.right)) bad('a button leaves the card')
+        shapes.add(Math.abs(a.top - b.top) < 1 ? 'beside' : 'under')
+      }
     }
-    const beside = a && b && Math.abs(a.top - b.top) < 1
-    facts.push(`${price}=${card.classList.contains('is-tight') ? 'stacked' : 'one-row'}/${beside ? 'beside' : 'under'}`)
 
     const name = one('.menu-line', card)!.textContent ?? ''
     const size = `${rootPx()} ${box.width}`
     // How far down the list's page the card is, wherever that is scrolled to.
     const page = box.top + (scroller?.scrollTop ?? 0)
+    if (!isOpen) continue
     if (buttons[1]?.textContent !== SAVED_LABEL) beforeSave.set(name, { size, boxes: boxesOf(card), page, top: box.top, drags })
     else {
       const before = beforeSave.get(name)
@@ -335,14 +352,21 @@ function menu(): Reading[] {
   }
   // The sample menu: four wines with a score and a price, and one with neither.
   if (scored !== 4 || cards.length !== 5) problems.push(`${scored} of ${cards.length} wines have a score, not 4 of 5`)
-  const readings: Reading[] = [{ check: 'menu-cards', problems, facts: facts.join(' ') }, ...saved]
-  // Which prices stack is only settled for a 375 wide phone at the default text size.
-  if (rootPx() === 16 && innerWidth === 375) {
-    const want: Record<string, string> = { '$18/$72': 'stacked/beside', $48: 'one-row/beside', $64: 'one-row/beside', $185: 'stacked/beside' }
-    readings.push({ check: 'menu-prices', problems: Object.entries(want).map(([price, how]) => !facts.includes(`${price}=${how}`) && `${price} is not ${how}`), facts: facts.join(' ') })
+  const readings: Reading[] = [{ check: 'menu-cards', problems, facts: `open=${openOnes} ${facts.join(' ')}` }, ...saved]
+  if (openOnes === cards.length) readings.push({ check: 'menu-buttons', problems, facts: `buttons=${[...shapes].join('+')}` })
+  // Every price on one line, its end under the others', and every wine's buttons side by side, whatever it
+  // costs (#405). Only settled for a 375 wide phone at the default text size, once the priced wines are open.
+  if (rootPx() === 16 && innerWidth === 375 && openWithPrice === 4) {
+    const want = ['$18/$72', '$48', '$64', '$185'].map((price) => `${price}=one-line`)
+    readings.push({ check: 'menu-prices', problems: [
+      ...want.map((fact) => !facts.includes(fact) && `not ${fact}`),
+      ends.size > 1 && `the prices end at ${[...ends].join(', ')}`,
+      [...shapes].join() !== 'beside' && `the buttons are ${[...shapes].join(' and ')}`,
+    ], facts: facts.join(' ') })
   }
-  if (scroller && atEnd(scroller)) {
-    readings.push({ check: 'menu-last', problems: all('.menu-save-btn', cards[cards.length - 1]).map((button) => unreachable(button, `the last "${button.textContent}"`)) })
+  const last = cards[cards.length - 1]
+  if (scroller && atEnd(scroller) && one('.menu-detail', last)) {
+    readings.push({ check: 'menu-last', problems: all('.menu-save-btn', last).map((button) => unreachable(button, `the last "${button.textContent}"`)) })
   }
   return readings
 }
@@ -377,7 +401,7 @@ function undrawn(line: HTMLElement): boolean {
 /** The results of a photo really scanned, against what is printed on it. */
 function scanned(list: HTMLElement): Reading[] {
   const lines = all('.menu-line', list)
-  const named = lines.map((line) => [...line.childNodes].filter((node) => !(node as Element).matches?.('.best-pick')).map((node) => node.textContent).join('').trim())
+  const named = lines.map((line) => line.textContent?.trim() ?? '')
   const problems = [...scanProblems(named), unreachable(lines[0], 'the first wine'), ...lines.map((line, i) => undrawn(line) && `"${named[i]}" is hidden`)]
   return [{ check: 'menu-read', problems, facts: `wines=${named.join('|')}` }]
 }

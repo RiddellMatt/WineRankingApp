@@ -49,8 +49,8 @@ export const SHOTS = [
       await page.locator('.menu-scan input[type=file]').first().setInputFiles({ name: 'list.png', mimeType: 'image/png', buffer: PHOTO })
       await page.locator('.menu-result').first().waitFor()
     },
-    // The second card's reasons are below the picture on Play.
-    claim: [...['.menu-score', '.menu-line', '.predicted-score', '.menu-reasons'].map((part) => [1, part]), ...['.menu-score', '.menu-line', '.predicted-score'].map((part) => [2, part])]
+    // The top pick says what you'd think of it; the other wines keep that for a tap (#1017).
+    claim: [...['.best-pick', '.menu-score', '.menu-line', '.predicted-score', '.menu-reason'].map((part) => [1, part]), ...['.menu-score', '.menu-line', '.menu-reason'].map((part) => [2, part])]
       .map(([n, part]) => ({ selector: `.menu-result:nth-child(${n}) ${part}`, count: 1 })),
     pro: [],
   },

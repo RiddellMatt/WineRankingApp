@@ -237,8 +237,8 @@ DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under 
 | Checks | Measured |
 | --- | --- |
 | `ranking-open`, `ranking-middle`, `ranking-end`, `ranking-momentum` | The fade is there while choices are below, leaves the first choice clear, and is gone at the last one; it isn't see-through or behind the choices. `ranking-momentum` needs the list to glide at least 20px further than the finger moved, over at least 50 ms, up to the last choice: a run where it never does fails. "Not now" can be tapped |
-| `menu-cards`, `menu-prices`, `menu-last` | A score and a price on four of the five sample wines, on the top row; whole prices and labels, buttons apart; which prices stack (375 wide, default text); the last card's buttons at the end of the list |
-| `menu-saved:<price>` | Neither the card, on the page and on the screen, nor anything in it moved by over half a pixel when the button turned to "Saved to try", and that label is whole |
+| `menu-cards`, `menu-buttons`, `menu-prices`, `menu-last` | A score and a price on four of the five sample wines, whole and over nothing else, and the buttons of each open wine whole and apart; the same once all five wines are open; each price on one line, their ends lined up, and the buttons side by side (375 wide, default text, once the four priced wines are open); the last wine's buttons at the end of the list, once it is open |
+| `menu-saved:<price>` | Neither the open wine, on the page and on the screen, nor anything in it moved by over half a pixel when the button turned to "Saved to try", and that label is whole |
 | `type-form:<wishlist or cellar>:<opened or asked>` | All seven types and the line under them, above the button |
 | `share-open`, `share-scrolled`, `share-closed-by-<title or grabber>` | Title and Cancel; the same with the middle scrolled; what the finger was on when the sheet closed |
 | `saved-buttons`, `shop-age`, `wine-details`, `badge-tiers`, `quiz-grapes` | Each sheet's title or name, and its buttons |

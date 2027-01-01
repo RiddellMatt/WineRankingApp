@@ -1,5 +1,5 @@
 /**
- * Renders the real app's menu and shelf result cards in Chromium, with large
+ * Renders the real app's menu and shelf results in Chromium, every wine opened in place, with large
  * text (#388) and wide prices (#405), and checks the "Add to cellar" and "Save"
  * buttons, "Saved to try" included: no overlap, no clipped label, inside the
  * card, 44px tap areas. Run by hand, not by
@@ -57,6 +57,8 @@ async function openResults({ size, theme, scale, account, mode }) {
   await page.getByRole('navigation', { name: 'Tab bar' }).getByRole('button', { name: 'Add' }).click()
   await page.locator('.menu-scan input[type=file]').nth(mode === 'shelf' ? 1 : 0).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: photo })
   await page.locator('.menu-result').first().waitFor()
+  // The buttons are in the part a tap opens (#1017). A locked wine has none to open.
+  await page.evaluate(() => document.querySelectorAll('.menu-open[aria-expanded=false]').forEach((button) => button.click()))
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(300)
   return page
@@ -90,8 +92,7 @@ function inspect() {
       const border = { left: r.left + 1, right: r.right - 1, top: r.top + 1, bottom: r.bottom - 1 }
       if (!inside(r, box) || r.left < 0 || r.right > innerWidth) bad(`"${label}" leaves the card`)
       const icon = button.querySelector('svg')
-      // tightCards.ts lets the longest label reach 1.25px past the inside of the border.
-      const slack = label === 'Saved to try' ? 1.3 : 0.5
+      const slack = 0.5
       if (icon && !inside(icon.getBoundingClientRect(), border, slack)) bad(`"${label}" icon outside its border`)
       const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -119,7 +120,7 @@ function inspect() {
     const price = card.querySelector('.menu-price')?.getBoundingClientRect()
     if (price) {
       if (!inside(price, box)) bad('price leaves the card')
-      for (const el of card.querySelectorAll('.menu-line, .menu-score, .menu-save-btn')) {
+      for (const el of card.querySelectorAll('.menu-line, .menu-score, .menu-why, .menu-detail, .menu-save-btn')) {
         if (apart(price, el.getBoundingClientRect()) < 0) bad(`price overlaps ${el.className}`)
       }
     }
@@ -129,7 +130,14 @@ function inspect() {
   const first = document.querySelector('.menu-result')
   const pair = [...first.querySelectorAll('.menu-save-btn')].map((b) => b.getBoundingClientRect())
   const layout = pair.length < 2 ? 'none' : Math.abs(pair[0].top - pair[1].top) < 1 ? 'side by side' : 'stacked'
-  return { problems, labels, layout, cardWidth: first.getBoundingClientRect().width, buttonWidth: pair[0]?.width }
+  // Every row's buttons share one layout, whatever its price (#405). The top pick is a card, so its own are narrower.
+  const shapes = new Set([...document.querySelectorAll('.menu-result:not(.is-pick) .menu-result-actions')].map((row) => {
+    const from = row.getBoundingClientRect()
+    return [...row.querySelectorAll('.menu-save-btn')].map((b) => b.getBoundingClientRect()).map((r) => [r.left - from.left, r.top - from.top, r.width, r.height].map(Math.round)).join(' | ')
+  }))
+  if (shapes.size > 1) problems.push(`the buttons differ between wines: ${[...shapes].join(' and ')}`)
+  const heights = [...document.querySelectorAll('.menu-result')].map((card) => card.getBoundingClientRect().height)
+  return { problems, labels, layout, heights, cardWidth: first.getBoundingClientRect().width, buttonWidth: pair[0]?.width }
 }
 
 const only = process.env.ACCOUNTS?.split(',')
@@ -143,16 +151,8 @@ for (const size of ['375x667', '430x932']) {
         const page = await openResults({ size, theme, scale, account, mode })
         const id = `${size.split('x')[0]}-${theme}-${scale}-${account}-${mode}`
         const results = [await page.evaluate(inspect)]
-        // On the small phone at default text, two-digit prices share one layout (#405).
-        if (size === '375x667' && scale === 100) {
-          const odd = await page.evaluate(() =>
-            [...document.querySelectorAll('.menu-result.is-tight')]
-              .map((card) => card.querySelector('.menu-price-value')?.textContent ?? '')
-              .filter((price) => /^[$£€]\d\d$/.test(price)),
-          )
-          if (odd.length) results[0].problems.push(`stacked for ${odd.join(', ')}`)
-        }
         if (account === 'locked' && results[0].labels.some((l) => l)) results[0].problems.push('buttons show on a locked card')
+        if (account !== 'locked' && results[0].labels.some((l) => l.split(' + ').length !== 2)) results[0].problems.push('a wine is without its two buttons')
         // Every button can scroll clear of the bottom 83px, where the iOS tab bar sits.
         const stuck = await page.evaluate(() => {
           const covered = [...document.querySelectorAll('.menu-save-btn')].filter((b) => {
@@ -164,7 +164,7 @@ for (const size of ['375x667', '430x932']) {
         })
         if (stuck) results[0].problems.push(`${stuck} buttons stay under the tab bar`)
         await page.screenshot({ path: join(out, `${id}.png`) })
-        await page.evaluate(() => document.querySelector('.menu-result-actions').scrollIntoView({ block: 'center' }))
+        await page.evaluate(() => document.querySelector('.menu-result-actions')?.scrollIntoView({ block: 'center' }))
         await page.screenshot({ path: join(out, `${id}-buttons.png`) })
         if (account === 'pro' && mode === 'menu') {
           // The app marks a wine saved at once, so "Saving…" passes too fast to
@@ -181,6 +181,7 @@ for (const size of ['375x667', '430x932']) {
             for (const button of document.querySelectorAll('.menu-save-btn:has(svg)')) button.lastChild.data = 'Saved to try'
           })
           results.push(await page.evaluate(inspect))
+          if (results[2].heights.join() !== results[0].heights.join()) results[2].problems.push('"Saved to try" changes the height of a wine')
         }
         for (const r of results) r.labels.forEach((l) => seen.add(l))
         const problems = [...new Set(results.flatMap((r) => r.problems))]

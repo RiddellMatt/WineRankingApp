@@ -2511,8 +2511,9 @@ button.tasting-tag-pill-btn.active {
    on the page: match, name, then the reason and the price. */
 .menu-results {
   list-style: none;
-  margin: 0;
-  padding: 0;
+  /* Room for the press and focus marks, which reach past the words. */
+  margin: 0 -0.5rem;
+  padding: 0 0.5rem;
 }
 
 .menu-result:not(.is-pick) + .menu-result {
