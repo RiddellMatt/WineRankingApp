@@ -14,6 +14,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#1067](https://github.com/RiddellMatt/WineRankingApp/pull/1067): Reports: a private place to hold reported files as evidence (#828)
 - [ ] [#1078](https://github.com/RiddellMatt/WineRankingApp/pull/1078): Email sign-up: only a password set after the address is confirmed opens the account (#1049)
+- [ ] [#1087](https://github.com/RiddellMatt/WineRankingApp/pull/1087): Import: say which wines are saved as Red, that bottle counts stay out, and the way on from letter grades (#998, Part A)
 
 ### Do now, on your phone
 
