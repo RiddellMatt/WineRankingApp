@@ -79,3 +79,35 @@ test('the same name and producer is a duplicate, a different vintage is not', ()
     undefined,
   )
 })
+
+test('Undo of "Had it again" takes off only the date that tap added, whatever else was added since (#1015)', () => {
+  const day = '2026-12-31'
+  const before = [{ triedOn: day }]
+  const mine = { triedOn: day, id: 'mine' }
+  const theirs = { triedOn: day, id: 'theirs' }
+  const days = before.map((pour) => pour.triedOn)
+  assert.deepEqual(pours.withoutPour([...before, mine], 'mine', days), before)
+  // Another device added its own, before or after this one arrived.
+  assert.deepEqual(pours.withoutPour([...before, mine, theirs], 'mine', days), [...before, theirs])
+  assert.deepEqual(pours.withoutPour([...before, theirs, mine], 'mine', days), [...before, theirs])
+  // The tap never arrived: nothing to take.
+  assert.deepEqual(pours.withoutPour(before, 'mine', days), before)
+  // The rest stay as they are stored, which is what the write is conditional on.
+  const stored = [{ tried_on: day, extra: 1 }, mine]
+  assert.deepEqual(pours.withoutPour(stored, 'mine', days), [stored[0]])
+})
+
+test('Undo of "Had it again" takes nothing off when it can\'t be told which date was its own (#1015)', () => {
+  const dates = (...given: string[]) => given.map((triedOn) => ({ triedOn }))
+  // Rewritten without ids, or the tap never arrived and another date did.
+  assert.equal(pours.withoutPour(dates('2026-12-31'), 'mine', []), null)
+  assert.equal(pours.withoutPour([{ triedOn: '2026-12-31', id: 'theirs' }], 'mine', []), null)
+  assert.equal(pours.withoutPour(dates(), 'mine', ['2026-11-01']), null)
+})
+
+test('the id of a logged date is kept through a read of the stored dates (#1015)', () => {
+  assert.deepEqual(pours.normalizePours([{ triedOn: '2026-12-31', id: 'mine', other: 1 }, { tried_on: null, id: 5 }]), [
+    { triedOn: '2026-12-31', id: 'mine' },
+    { triedOn: null },
+  ])
+})

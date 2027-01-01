@@ -52,7 +52,17 @@ appId: com.northline.decanti
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: details
-- tapOn: "Find Barolo Riserva on .*"
+# The shop line is one of the last two, and both show once the details are at their end.
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,30%"
+          duration: 300
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "Find a bottle on .*, Barolo Riserva"
 - extendedWaitUntil:
     visible: "Are you 21 or older\\?"
     timeout: 15000

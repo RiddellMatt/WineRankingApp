@@ -24,6 +24,37 @@ export function TasteDisplay({ taste }: { taste: TasteProfile }) {
   )
 }
 
+/** Near enough to the middle that neither word is true. */
+const MIDDLE = 5
+
+/**
+ * A wine's own page draws the same rows as a dot on a line: nothing there can be
+ * dragged. A typical profile's dots are hollow, because nobody tasted it (DESIGN.md, Stats).
+ */
+export function TasteLines({ taste, typical }: { taste: TasteProfile; typical: boolean }) {
+  return (
+    <ul role="list" className={`taste-lines${typical ? ' is-typical' : ''}`}>
+      {TASTE_AXES.filter((axis) => taste[axis.key] != null).map(({ key, left, right }) => {
+        const value = taste[key]!
+        return (
+          <li key={key}>
+            <span className="visually-hidden">{`${left} to ${right}: ${value} out of 100`}</span>
+            <span aria-hidden="true" className={value < 50 - MIDDLE ? 'strong' : ''}>
+              {left}
+            </span>
+            <span aria-hidden="true" className="taste-line">
+              <span style={{ left: `${value}%` }} />
+            </span>
+            <span aria-hidden="true" className={value > 50 + MIDDLE ? 'strong right' : 'right'}>
+              {right}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 interface InputProps {
   taste: TasteProfile
   wineType: WineType | null

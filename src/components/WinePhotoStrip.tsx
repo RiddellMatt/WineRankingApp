@@ -3,8 +3,6 @@ import { createPortal } from 'react-dom'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { useTabTap } from '../lib/tabTap'
 
-const PREVIEW_COUNT = 3
-
 /** The same file at another address: what `ownCopyOf` makes (#947). */
 const sameFile = (a: string, b: string) => a.slice(a.lastIndexOf('/')) === b.slice(b.lastIndexOf('/'))
 
@@ -16,12 +14,16 @@ function Photo({ src, alt, onClick }: { src: string; alt: string; onClick?: Mous
   return <img src={shown} alt={alt} onClick={onClick} onLoad={() => setLoaded(shown)} onError={() => setFailed(src)} />
 }
 
-export function WinePhotoStrip({ photos }: { photos: string[] }) {
-  const [expanded, setExpanded] = useState(false)
+/**
+ * A wine's photos: the first one beside the score (`lead`), since a label is how
+ * people recognise a bottle, and the others three to a row (`rest`), where more
+ * slide in from the side. Either opens the viewer on all of them.
+ */
+export function WinePhotoStrip({ photos, part }: { photos: string[]; part: 'lead' | 'rest' }) {
   const [openIndex, setOpenIndex] = useState<number | null>(null)
   useTabTap(openIndex == null ? null : { close: () => setOpenIndex(null) })
-  const hidden = Math.max(0, photos.length - PREVIEW_COUNT)
-  const visible = expanded ? photos : photos.slice(0, PREVIEW_COUNT)
+  const first = part === 'lead' ? 0 : 1
+  const shown = part === 'lead' ? photos.slice(0, 1) : photos.slice(1)
 
   useEffect(() => {
     if (openIndex == null) return
@@ -44,7 +46,7 @@ export function WinePhotoStrip({ photos }: { photos: string[] }) {
     }
   }, [openIndex, photos.length])
 
-  if (photos.length === 0) return null
+  if (shown.length === 0) return null
 
   const lightbox =
     openIndex != null
@@ -97,28 +99,18 @@ export function WinePhotoStrip({ photos }: { photos: string[] }) {
 
   return (
     <>
-      <div className="wine-photo-strip">
-        {visible.map((photo, index) => (
+      <div className={`wine-photo-strip is-${part}${shown.length > 3 ? ' slides' : ''}`}>
+        {shown.map((photo, index) => (
           <button
             key={`${index}-${photo.slice(0, 24)}`}
             type="button"
             className="wine-photo-thumb"
-            onClick={() => setOpenIndex(index)}
-            aria-label={`Open photo ${index + 1}`}
+            onClick={() => setOpenIndex(first + index)}
+            aria-label={`Open photo ${first + index + 1}`}
           >
             <Photo src={photo} alt="" />
           </button>
         ))}
-        {hidden > 0 && !expanded && (
-          <button type="button" className="wine-photo-more" onClick={() => setExpanded(true)}>
-            +{hidden}
-          </button>
-        )}
-        {expanded && hidden > 0 && (
-          <button type="button" className="wine-photo-more" onClick={() => setExpanded(false)}>
-            Less
-          </button>
-        )}
       </div>
       {lightbox}
     </>
