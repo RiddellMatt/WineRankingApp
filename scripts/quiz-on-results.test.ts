@@ -63,17 +63,25 @@ test('the card shows its percentage, "Top pick", share link, likely score and re
   assert.match(src, /\{showsMatch && \(\s*<div\s*className=\{`menu-score /)
   assert.equal(src.match(/className=\{`menu-score /g)?.length, 1)
   assert.match(src, /\{card\.topPick && <span className="best-pick">/)
-  assert.match(src, /\{!detailsLocked && card\.canShare && \(\s*<button[^]*?setShareInput/)
-  assert.match(src, /\{!detailsLocked && !card\.unknown && \(\s*<PredictedScore/)
-  assert.match(src, /\{card\.reasons\.map\(/)
-  assert.match(src, /\{card\.unknown && <p className="menu-unscored">Not enough to score this one<\/p>\}/, 'also when details are locked')
+  // Everything about one wine but its name, price and match is in the part a tap opens, and a locked wine never opens.
+  assert.match(src, /const open = !detailsLocked && isOpen\(key\)/)
+  const opened = src.slice(src.indexOf('{open && ('), src.indexOf('</ol>'))
+  assert.match(opened, /^\{open && \(\s*<div className="menu-detail"/)
+  assert.match(opened, /\{card\.canShare && \(\s*<button[^]*?setShareInput/)
+  assert.equal(src.match(/setShareInput\(menuMatchShareInput/g)?.length, 1)
+  // A wine there isn't enough to match shows its guess too, as the form does (#960). A locked one has neither guess nor reason.
+  assert.match(src, /const prediction = detailsLocked \? null : menuPrediction\(m,/)
+  assert.match(src, /const likely = prediction && /)
+  assert.equal(src.match(/<PredictedScore/g)?.length, 1)
+  assert.match(src, /const reasons = detailsLocked\s*\? \[\]\s*: reasonsOnce\(card\.reasons\.map\(/)
+  assert.match(src, /\{card\.unknown && <p className="menu-unscored">Not enough to match this one<\/p>\}/, 'also when details are locked')
 })
 
 test('unranked results offer the quiz above the list', () => {
   assert.equal(menu.unrankedNotice(match(SCANNED), [], 'taste_first', null), 'quiz')
   const offer = src.indexOf("{notice === 'quiz' && onTakeTasteQuiz && (")
   assert.ok(offer > src.indexOf('className="menu-results-header"'))
-  assert.ok(offer < src.indexOf('<ol className="menu-results"'))
+  assert.ok(offer < src.indexOf('<ol className={`menu-results$'))
 })
 
 test('finishing the quiz scores and sorts the same results', () => {
@@ -211,6 +219,6 @@ test('ratings that arrive after the scan rank the list, and the quiz offer goes'
 test('the plain line is its own line above the list', () => {
   const line = src.indexOf("{notice === 'no-match' && (")
   assert.ok(line > src.indexOf('className="menu-results-header"'))
-  assert.ok(line < src.indexOf('<ol className="menu-results"'))
+  assert.ok(line < src.indexOf('<ol className={`menu-results$'))
   assert.match(src, /We couldn’t rank these wines for you yet\./)
 })

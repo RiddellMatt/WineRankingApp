@@ -11,6 +11,9 @@ import {
 } from '../lib/wishlist'
 import { TasteDisplay } from './TasteProfile'
 import { tasteSummaryLine, toggleKey } from '../lib/tasteSummary'
+import { SAVED_LABEL, likelyBasis, matchNote, menuName, priceLines, reasonsOnce, rowReason, tieNote } from '../lib/menuCardText'
+import { compositeScore } from '../lib/ranking'
+import { scoreTextStyle } from '../lib/scoreScale'
 import {
   isUnranked,
   menuCard,
@@ -60,7 +63,6 @@ import { freeScansLeft, setFreeScansLeft, useFreeScansLeft } from '../lib/freeSc
 import { giveBackScan, scanReturnsWaiting, settleScanReturns, useScanReturnPending } from '../lib/scanReturns'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
 import { SCREENSHOT_MENU_EVENT } from '../lib/screenshotMode'
-import { SAVED_LABEL, useTightCards } from '../lib/tightCards'
 import { MENU_SCAN_CONFIG } from '../config'
 import type { RankingPreference, Wine, WineDraft } from '../types'
 import type { ProLink } from '../lib/proLink'
@@ -164,7 +166,7 @@ export function MenuScan({
 }: Props) {
   // Kept outside this screen, which goes away with its tab (#695).
   const session = menuScanSession(userId ?? null)
-  const { state, openTaste, savedAs, addedAs, previewUrl } = useSyncExternalStore(session.subscribe, session.view, session.view)
+  const { state, source, openTaste, savedAs, addedAs, previewUrl } = useSyncExternalStore(session.subscribe, session.view, session.view)
   const { setState, setOpenTaste, basisRef, proRef } = session
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -186,8 +188,6 @@ export function MenuScan({
   const titleRef = useRef<HTMLHeadingElement>(null)
   // What a screen reader is told once the list has been updated.
   const [updatedSaid, setUpdatedSaid] = useState('')
-  // Large text (#388) or a wide price (#405): those cards give the text and buttons the full width.
-  const [listRef, tightCards] = useTightCards(state.phase === 'results' ? state.matches : null)
   // A scan takes seconds, and the cellar can load meanwhile: score by what is here when it ends.
   basisRef.current = { wines, rankingPreference, tastePrior, cellar: cellarSource }
 
@@ -462,6 +462,8 @@ export function MenuScan({
   }
 
   async function handleFile(file: File, mode: MenuScanMode, link = false) {
+    // Trying a photo again doesn't go through `pickPhoto`, and the wait names what is being read.
+    session.setSource(mode)
     const append =
       mode === 'shelf' && appendShelfRef.current && state.phase === 'results' && state.source === 'shelf'
         ? state
@@ -581,6 +583,27 @@ export function MenuScan({
     [matches, scoredBy, rankingPreference, tastePrior],
   )
   const shown = cards.map(({ match }) => match)
+  const rated = useMemo(
+    () => scoredBy.filter((wine) => compositeScore(wine, rankingPreference) > 0),
+    [scoredBy, rankingPreference],
+  )
+  const explained =
+    state.phase !== 'results' || unranked || locks.detailsLocked
+      ? null
+      : // By the wines that ranked them: one rated since has moved no match here.
+        [matchNote(state.wines.filter((wine) => compositeScore(wine, rankingPreference) > 0).length, tastePrior !== null), tieNote(shown)]
+          .filter(Boolean)
+          .join(' ')
+
+  // Opened wines are kept with the open sliders, so they too survive a visit to another tab.
+  // A lone wine starts open, with nothing to compare it with: its key says closed instead.
+  const wineKey = (key: string) => `wine|${key}`
+  const isOpen = (key: string) => openTaste.has(wineKey(key)) !== (shown.length === 1)
+
+  // Only what is known: a purchase being linked, the photo not sent yet, or a scan on its way.
+  const reads = state.phase === 'scanning' && !state.linking && previewUrl !== null
+  const waitMessage =
+    state.phase === 'scanning' && state.linking ? 'Linking…' : reads ? `Reading the ${source}…` : 'Getting ready…'
 
   function toggleTaste(key: string) {
     setOpenTaste((prev) => toggleKey(prev, key))
@@ -620,9 +643,9 @@ export function MenuScan({
       <ScanPourOverlay
         open={aiScanning}
         variant="menu"
-        message={state.phase === 'scanning' && state.linking ? 'Linking…' : undefined}
+        message={waitMessage}
+        longMessage={reads ? 'Still reading…' : undefined}
         previewUrl={previewUrl}
-        progress={state.phase === 'scanning' && state.mode === 'ai' ? state.pct : undefined}
         onCancel={cancelScan}
       />
       {asking && <AiScanConsentSheet kind={asking.mode} onAnswer={answerAiScan} />}
@@ -743,7 +766,8 @@ export function MenuScan({
       {notice === 'quiz' && onTakeTasteQuiz && (
         <div className="menu-quiz-offer">
           <p className="menu-quiz-offer-text">Answer a few questions to see your matches</p>
-          <button type="button" className="btn ghost small menu-quiz-offer-start" onClick={onTakeTasteQuiz}>
+          <p className="menu-quiz-offer-detail">Until then, this is the list in the order it was read.</p>
+          <button type="button" className="btn ghost menu-quiz-offer-start" onClick={onTakeTasteQuiz}>
             Take the quiz
           </button>
         </div>
@@ -767,6 +791,8 @@ export function MenuScan({
         </p>
       )}
 
+      {explained && <p className="menu-results-note">{explained}</p>}
+
       {/* In the page from the start, so that what is put in it is read out. */}
       <p className="visually-hidden" role="status">
         {state.phase !== 'results' ? '' : offered ? 'Your cellar has loaded. The ranking may change. You can update the list.' : updatedSaid}
@@ -775,8 +801,8 @@ export function MenuScan({
       {state.phase === 'results' && <MenuUpdateOffer open={offered} onUpdate={applyUpdate} />}
 
       {state.phase === 'results' && (
-        // A new list once it is ranked: the cards gain a match circle, so they are measured again.
-        <ol className="menu-results" key={unranked ? 'unranked' : 'ranked'} ref={listRef}>
+        // A new list once it is ranked. The best pick is a card, the others are rows; a tap opens a wine in place.
+        <ol className={`menu-results${unranked ? '' : ' is-ranked'}`} key={unranked ? 'unranked' : 'ranked'}>
           {cards.map(({ match: m, button }, i) => {
             const { detailsLocked } = locks
             const key = keys[i]
@@ -785,138 +811,194 @@ export function MenuScan({
             const saved = isSaved(m, key)
             const saving = savingKey === key
             const taste = menuMatchTaste(m)
-            const tasteLine = tasteSummaryLine(taste?.taste)
+            const tasteWords = tasteSummaryLine(taste?.taste).split(' · ')
+            const lastTaste = tasteWords.pop()
             const tasteOpen = openTaste.has(key)
             const tastePanelId = `menu-taste-${i}`
+            const detailId = `menu-detail-${i}`
+            const open = !detailsLocked && isOpen(key)
             const cellarDraft = menuMatchToTriedDraft(m)
             // In the cellar from this card: nothing more to add.
             const added = madeFrom(key, wines)
             const cellarBtn = added ? { label: 'In your cellar', inCellar: true } : button
+            const reasons = detailsLocked
+              ? []
+              : reasonsOnce(card.reasons.map((r) => rowReason(r, rated, rankingPreference)), rated, rankingPreference)
+            // The one that counts most stands on the row. On an unranked list they only say there is nothing to go on.
+            const why = showsMatch ? reasons[0] : undefined
+            const moreReasons = why ? reasons.slice(1) : reasons
+            const prediction = detailsLocked ? null : menuPrediction(m, scoredBy, rankingPreference, tastePrior)
+            const own = prediction?.alreadyRated === true
+            const friends = findFriendRatings(
+              {
+                name: m.wineName ?? m.line,
+                winery: m.winery,
+                extraText: `${m.line} ${m.description ?? ''}`,
+              },
+              friendWines,
+            )
+            // Friends who had this very wine help to choose; friends who had one like it can wait.
+            const friendsFirst = friends !== null && (detailsLocked || friends.level === 'wine')
+            // Pro reads their own score in the reason, word for word. Free accounts keep the locked line.
+            const likely = prediction && !(own && pro && why) && (
+              <PredictedScore
+                plain
+                prediction={prediction}
+                basisLine={likelyBasis(prediction, card.topPick || !friendsFirst ? why : undefined)}
+                ratedVintage={m.cellarVintage}
+                locked={!pro}
+                onUpgrade={() => onUpgrade()}
+              />
+            )
+            const findBottle = (
+              <ShopForWine
+                target={{
+                  name: m.wineName || m.line,
+                  winery: m.winery,
+                  vintage: m.vintage,
+                }}
+                wineName={m.wineName || m.line}
+                variant="text"
+              />
+            )
             return (
-            <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}${showsMatch ? '' : ' is-unranked'}`} key={key}>
-              {showsMatch && (
-                <div
-                  className={`menu-score ${scoreClass(m.score)}`}
-                  aria-label={`${m.score}% match`}
-                >
-                  <span aria-hidden="true">{m.score}%</span>
-                  <span className="menu-score-label" aria-hidden="true">match</span>
-                </div>
-              )}
-              <div className="menu-result-main">
-                <p className="menu-line">
+              <li
+                className={`menu-result${card.topPick ? ' is-pick' : ''}${showsMatch ? '' : ' is-unranked'}${open ? ' is-open' : ''}${detailsLocked ? ' is-locked' : ''}`}
+                key={key}
+              >
+                <div className="menu-row">
                   {card.topPick && <span className="best-pick">Top pick</span>}
-                  {m.line}
-                </p>
-                {card.unknown && <p className="menu-unscored">Not enough to score this one</p>}
-                {!detailsLocked && !card.unknown && (
-                  <PredictedScore
-                    compact
-                    prediction={menuPrediction(m, scoredBy, rankingPreference, tastePrior)}
-                    ratedVintage={m.cellarVintage}
-                    locked={!pro}
-                    onUpgrade={() => onUpgrade()}
-                  />
-                )}
-                <FriendRatingsLine
-                  compact
-                  ratings={findFriendRatings(
-                    {
-                      name: m.wineName ?? m.line,
-                      winery: m.winery,
-                      extraText: `${m.line} ${m.description ?? ''}`,
-                    },
-                    friendWines,
+                  {showsMatch && (
+                    <div className={`menu-score ${scoreClass(m.score)}`} aria-label={`${m.score}% match`}>
+                      <span aria-hidden="true">{m.score}%</span>
+                      <span className="menu-score-label" aria-hidden="true">match</span>
+                    </div>
                   )}
-                />
-                {!detailsLocked && m.description && <p className="menu-desc">{m.description}</p>}
-                {!detailsLocked && card.reasons.length > 0 && (
-                  <div className="menu-reasons">
-                    {card.reasons.map((r) => (
-                      <span className="menu-reason" key={r}>
-                        {r}
-                      </span>
-                    ))}
+                  <p className="menu-line">
+                    {detailsLocked ? (
+                      menuName(m)
+                    ) : (
+                      <button
+                        type="button"
+                        className="menu-open"
+                        aria-expanded={open}
+                        aria-controls={open ? detailId : undefined}
+                        onClick={() => toggleTaste(wineKey(key))}
+                      >
+                        {menuName(m)}
+                        {!card.topPick && <IconChevron className="ui-icon menu-open-chevron" size={16} />}
+                      </button>
+                    )}
+                  </p>
+                  <div className="menu-facts">
+                    <div className="menu-why">
+                      {card.unknown && <p className="menu-unscored">Not enough to match this one</p>}
+                      {why && (
+                        <p className="menu-reason">
+                          {own && <span className="score-given-mark" style={scoreTextStyle(prediction.score)} aria-hidden="true" />}
+                          {why}
+                        </p>
+                      )}
+                      {!detailsLocked && unranked && lastTaste && (
+                        <p className="menu-reason">Usually {[...tasteWords, lastTaste].join(', ').toLowerCase()}</p>
+                      )}
+                      {card.topPick && likely}
+                      {friendsFirst && <FriendRatingsLine compact ratings={friends} />}
+                      {detailsLocked && <div className="menu-result-links">{findBottle}</div>}
+                    </div>
+                    {m.price && (
+                      <p className="menu-price">
+                        <span className="visually-hidden">Price </span>
+                        {priceLines(m.price).map((line) => (
+                          <span className="menu-price-value" key={line}>{line}</span>
+                        ))}
+                      </p>
+                    )}
                   </div>
-                )}
-                {!detailsLocked && taste && tasteLine && (
-                  <div className={`menu-taste${tasteOpen ? ' open' : ''}`}>
-                    <button
-                      type="button"
-                      className="menu-taste-toggle"
-                      aria-expanded={tasteOpen}
-                      aria-controls={tastePanelId}
-                      onClick={() => toggleTaste(key)}
-                    >
-                      <span className="menu-taste-summary">
-                        <span className="menu-taste-label">Typical {taste.basedOn}:</span> {tasteLine}
-                        {'\u00a0'}
-                        <IconChevron className="ui-icon menu-taste-chevron" size={16} />
-                      </span>
-                    </button>
-                    <div className="menu-taste-panel" id={tastePanelId} inert={!tasteOpen}>
-                      <div className="menu-taste-panel-inner">
-                        <TasteDisplay taste={taste.taste} />
+                  {card.topPick && !detailsLocked && (
+                    <span className="menu-more" aria-hidden="true">
+                      {open ? 'Less' : lastTaste ? 'Taste, save or share' : 'Save or share'}
+                      <IconChevron className="ui-icon menu-open-chevron" size={16} />
+                    </span>
+                  )}
+                </div>
+                {open && (
+                  <div className="menu-detail" id={detailId}>
+                    {!card.topPick && likely}
+                    {moreReasons.length > 0 && (
+                      <ul className="menu-reasons">
+                        {moreReasons.map((r) => (
+                          <li className="menu-reason" key={r}>{r}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {m.description && (
+                      <p className="menu-desc">
+                        {state.source === 'menu' && <span className="menu-taste-label">The menu says: </span>}
+                        {m.description}
+                      </p>
+                    )}
+                    {!friendsFirst && <FriendRatingsLine compact ratings={friends} />}
+                    {taste && lastTaste && (
+                      <div className={`menu-taste${tasteOpen ? ' open' : ''}`}>
+                        <button
+                          type="button"
+                          className="menu-taste-toggle"
+                          aria-expanded={tasteOpen}
+                          aria-controls={tastePanelId}
+                          onClick={() => toggleTaste(key)}
+                        >
+                          <span className="menu-taste-summary">
+                            <span className="menu-taste-label">Typical {taste.basedOn}:</span> {tasteWords.map((word) => `${word}, `)}
+                            <span className="menu-taste-end">
+                              {lastTaste} <IconChevron className="ui-icon menu-taste-chevron" size={16} />
+                            </span>
+                          </span>
+                        </button>
+                        <div className="menu-taste-panel" id={tastePanelId} inert={!tasteOpen}>
+                          <div className="menu-taste-panel-inner">
+                            <TasteDisplay taste={taste.taste} />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    <div className="menu-result-actions">
+                      {onAddToCellar && (
+                        <button
+                          type="button"
+                          className={`btn ghost menu-save-btn ${cellarBtn.inCellar ? 'saved' : ''}`}
+                          disabled={cellarBtn.inCellar}
+                          onClick={() => {
+                            session.startAdding(key, cellarDraft)
+                            onAddToCellar(cellarDraft)
+                          }}
+                        >
+                          {cellarBtn.label}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={`btn ghost menu-save-btn ${saved ? 'saved' : ''}`}
+                        disabled={saved || saving}
+                        onClick={() => handleSaveToWishlist(m, key)}
+                      >
+                        <IconHeart size={16} filled={saved} />
+                        {saved ? SAVED_LABEL : saving ? 'Saving…' : pro ? 'Save to try' : 'Save · Pro'}
+                      </button>
+                      {/* Secondary actions read as links under the two buttons. */}
+                      <div className="menu-result-links">
+                        {/* The share card leads with the match, so an unranked list has none to share. */}
+                        {card.canShare && (
+                          <button type="button" className="link-btn" onClick={() => setShareInput(menuMatchShareInput(m))}>
+                            Share this pick
+                          </button>
+                        )}
+                        {findBottle}
                       </div>
                     </div>
                   </div>
                 )}
-                <div className="menu-result-actions">
-                  {!detailsLocked && onAddToCellar && (
-                    <button
-                      type="button"
-                      className={`btn ghost small menu-save-btn ${cellarBtn.inCellar ? 'saved' : ''}`}
-                      disabled={cellarBtn.inCellar}
-                      onClick={() => {
-                        session.startAdding(key, cellarDraft)
-                        onAddToCellar(cellarDraft)
-                      }}
-                    >
-                      {cellarBtn.label}
-                    </button>
-                  )}
-                  {!detailsLocked && (
-                    <button
-                      type="button"
-                      className={`btn ghost small menu-save-btn ${saved ? 'saved' : ''}`}
-                      disabled={saved || saving}
-                      onClick={() => handleSaveToWishlist(m, key)}
-                    >
-                      <IconHeart size={16} filled={saved} />
-                      {saved ? SAVED_LABEL : saving ? 'Saving…' : pro ? 'Save to try' : 'Save · Pro'}
-                    </button>
-                  )}
-                  {/* Secondary actions read as links under the two buttons. */}
-                  <div className="menu-result-links">
-                    {/* The share card leads with the match, so an unranked list has none to share. */}
-                    {!detailsLocked && card.canShare && (
-                      <button
-                        type="button"
-                        className="link-btn"
-                        onClick={() => setShareInput(menuMatchShareInput(m))}
-                      >
-                        Share this pick
-                      </button>
-                    )}
-                    <ShopForWine
-                      target={{
-                        name: m.wineName || m.line,
-                        winery: m.winery,
-                        vintage: m.vintage,
-                      }}
-                      wineName={m.wineName || m.line}
-                      variant="text"
-                    />
-                  </div>
-                </div>
-              </div>
-              {m.price && (
-                <span className="menu-price">
-                  <span className="menu-price-value">{m.price}</span>
-                  <span className="menu-price-label">price</span>
-                </span>
-              )}
-            </li>
+              </li>
             )
           })}
         </ol>
@@ -927,13 +1009,13 @@ export function MenuScan({
           <div className="shelf-more-actions">
             <button
               type="button"
-              className="btn ghost small"
+              className="btn ghost"
               onClick={() => pickPhoto('shelf', true)}
             >
               Add another photo
             </button>
             {onScanBottle && (
-              <button type="button" className="btn ghost small" onClick={onScanBottle}>
+              <button type="button" className="btn ghost" onClick={onScanBottle}>
                 Scan just that label
               </button>
             )}

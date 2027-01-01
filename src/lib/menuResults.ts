@@ -85,7 +85,7 @@ function onScreen(matches: MenuMatch[], wines: Wine[], basis: ScoreBasis, { pro,
     !unranked && wines.length === 0 && !tastePrior,
     matches.map((m, i) => {
       const card = menuCard(matches, i)
-      const prediction = detailsLocked || card.unknown ? null : menuPrediction(m, wines, rankingPreference, tastePrior)
+      const prediction = detailsLocked ? null : menuPrediction(m, wines, rankingPreference, tastePrior)
       return [
         m.line,
         m.price,

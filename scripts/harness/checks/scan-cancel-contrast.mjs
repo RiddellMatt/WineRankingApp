@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { assertClearOfTabBar } from '../index.mjs'
 import { later, looks, withApp } from '../check-helpers.mjs'
 
-export const name = 'Cancel on the scan overlay is readable in White and Red, also hovered and pressed, over a white photo; Red looks as it did; it still stops the scan (#795)'
+export const name = 'The scan overlay with a white photo: its words and Cancel are readable in White and Red, Cancel also hovered and pressed, with an outline that shows; it still stops the scan (#795, #804)'
 
 const ENOUGH = 4.5
+const OUTLINE = 3
 const overlay = (page) => page.locator('.scan-pour-overlay')
 const scans = {
   menu: {
@@ -26,7 +27,7 @@ const scans = {
   },
 }
 
-/** An all-white photo: the lightest thing the scrim can have behind it. */
+/** An all-white photo: the lightest thing the overlay can have on it. */
 async function pickWhitePhoto(page, input) {
   const photo = await page.evaluate(() => {
     const canvas = Object.assign(document.createElement('canvas'), { width: 900, height: 1200 })
@@ -38,18 +39,9 @@ async function pickWhitePhoto(page, input) {
   await page.locator(input).first().setInputFiles({ name: 'white.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
 }
 
-/** The lowest contrast between the button's text colour and any pixel drawn behind its words. */
-async function contrast(page, button) {
-  const color = await button.evaluate((el) => getComputedStyle(el).color)
-  const words = await button.evaluate((el) => {
-    const range = document.createRange()
-    range.selectNodeContents(el)
-    const { x, y, width, height } = range.getBoundingClientRect()
-    el.style.setProperty('-webkit-text-fill-color', 'transparent')
-    return { x, y, width, height }
-  })
-  const png = await page.screenshot({ clip: words })
-  await button.evaluate((el) => el.style.removeProperty('-webkit-text-fill-color'))
+/** The lowest contrast between a colour and any pixel drawn in this part of the screen. */
+async function lowest(page, clip, color) {
+  const png = await page.screenshot({ clip })
   return page.evaluate(async ([data, text]) => {
     const image = new Image()
     image.src = `data:image/png;base64,${data}`
@@ -70,6 +62,30 @@ async function contrast(page, button) {
     }
     return lowest
   }, [png.toString('base64'), color])
+}
+
+/** An element's words against what is drawn behind them. */
+async function contrast(page, element) {
+  const color = await element.evaluate((el) => getComputedStyle(el).color)
+  const words = await element.evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const { x, y, width, height } = range.getBoundingClientRect()
+    el.style.setProperty('-webkit-text-fill-color', 'transparent')
+    return { x, y, width, height }
+  })
+  const ratio = await lowest(page, words, color)
+  await element.evaluate((el) => el.style.removeProperty('-webkit-text-fill-color'))
+  return ratio
+}
+
+/** The button's outline against the backdrop right above and below it. */
+async function outline(page, button) {
+  const color = await button.evaluate((el) => getComputedStyle(el).borderTopColor)
+  assert.match(color, /^rgb\(/, 'an outline that lets the backdrop through is measured wrong')
+  const { x, y, width, height } = await button.boundingBox()
+  const strips = [y - 4, y + height + 2].map((at) => ({ x: x + width / 4, y: at, width: width / 2, height: 2 }))
+  return Math.min(await lowest(page, strips[0], color), await lowest(page, strips[1], color))
 }
 
 export const check = async () => {
@@ -100,17 +116,11 @@ export const check = async () => {
 
         await page.mouse.move(1, 1)
         await measure('at rest')
-        if (look.theme === 'red') {
-          const [now, before] = await cancel.evaluate((el) => {
-            const colors = ({ color, borderTopColor, backgroundColor }) => ({ color, borderTopColor, backgroundColor })
-            const plain = document.createElement('i')
-            plain.style.cssText = 'color: var(--text-dim); border: 1px solid var(--border); background: transparent'
-            document.body.append(plain)
-            const both = [colors(getComputedStyle(el)), colors(getComputedStyle(plain))]
-            plain.remove()
-            return both
-          })
-          assert.deepEqual(now, before, `${where}: Red's colours`)
+        for (const [what, ratio, enough] of [
+          ['message', await contrast(page, overlay(page).locator('.scan-pour-message')), ENOUGH],
+          ["Cancel's outline", await outline(page, cancel), OUTLINE],
+        ]) {
+          if (ratio < enough) unreadable.push(`${where}, ${what}: ${ratio.toFixed(2)}:1, needs ${enough}:1`)
         }
 
         const box = await cancel.boundingBox()
@@ -134,5 +144,5 @@ export const check = async () => {
       }
     })
   }
-  assert.deepEqual(unreadable, [], `Cancel needs ${ENOUGH}:1`)
+  assert.deepEqual(unreadable, [], `words need ${ENOUGH}:1, the outline ${OUTLINE}:1`)
 }

@@ -934,7 +934,7 @@ export function isUnranked(matches: readonly MenuMatch[]): boolean {
 
 /** What one card of the results shows, which depends on the rest of the list (#565). */
 export interface MenuCard {
-  /** A wine nothing is known about on a ranked list: no percentage and no likely score, only a line saying so. */
+  /** A wine nothing is known about on a ranked list: no percentage, and a line saying so. Opened, it shows the guess the form would (#960). */
   unknown: boolean
   /** The first card, when its percentage is higher than every other scored card's. A tie has no top pick. */
   topPick: boolean
