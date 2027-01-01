@@ -1,7 +1,9 @@
 /**
  * Supabase's email sign-up and guest save for the stand-in server, with "Confirm email" on or off (#931).
  * Written from the server's own code (supabase/auth, internal/api: signup, user, resend, verify, token), so a
- * check can show what the app does with its answers. It proves nothing about the live project: no email is sent.
+ * check can show what the app does with its answers. A first confirmation drops the earlier password, as
+ * supabase/migrations/20270115_new_email_drops_earlier_password.sql does (#1049). It proves nothing about
+ * the live project: no email is sent.
  *
  *   const mail = confirmEmail({ user: createBackend({ account: 'guest' }).session().user })
  *   await openApp({ account: 'guest', routes: mail.routes })
@@ -103,8 +105,8 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
       const flow = { email: 'signup', email_change: 'guest_save', recovery: 'recovery' }[body.type]
       const person = [...people.values()].find(({ code }) => code && code.flow === flow && code.to === body.email.toLowerCase() && code.digits === body.token)
       if (!person) return refuse(403, 'otp_expired', 'Token has expired or is invalid')
-      // As the server does.
-      if (flow === 'recovery' && !person.confirmed) person.password = null
+      // As the server does for a reset code, and our migration 20270115 for a sign-up code. A guest's own stays.
+      if (flow !== 'guest_save' && !person.confirmed) person.password = null
       confirm(person, person.code.to)
       return reply(session(person, 'otp'))
     },
