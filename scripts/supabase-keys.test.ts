@@ -60,6 +60,7 @@ test.after(() => server.close())
 
 const PUSH_SECRET = 'push-secret'
 const WEBHOOK_AUTH = 'webhook-auth'
+const EVIDENCE_SECRET = 'evidence-secret-of-at-least-32-characters'
 const ID = '11111111-1111-4111-8111-111111111111'
 const NEW_KEYS = {
   SUPABASE_URL: 'https://project.supabase.co',
@@ -68,6 +69,7 @@ const NEW_KEYS = {
   GEMINI_API_KEY: 'gemini',
   PUSH_DISPATCH_SECRET: PUSH_SECRET,
   REVENUECAT_WEBHOOK_AUTHORIZATION: WEBHOOK_AUTH,
+  HOLD_EVIDENCE_SECRET: EVIDENCE_SECRET,
 }
 const handlers: Record<string, Handler> = {}
 setEnv(NEW_KEYS)
@@ -151,6 +153,7 @@ const VERIFY_JWT: Record<string, boolean> = {
   'delete-account': true,
   'dispatch-notification-push': false,
   'find-friend': true,
+  'hold-evidence': false,
   'log-scan-correction': true,
   'redeem-pro': true,
   'register-push-token': true,
@@ -184,7 +187,8 @@ async function call(name: string, headers: Record<string, string>, user: { id: s
   const request = new Request(`https://project.supabase.co/functions/v1/${name}?id=${ID}&format=json`, {
     method: get ? 'GET' : 'POST',
     headers,
-    body: get ? undefined : JSON.stringify({
+    // hold-evidence refuses fields it doesn't know.
+    body: get ? undefined : JSON.stringify(name === 'hold-evidence' ? { report_id: ID } : {
       confirm: 'DELETE', notification_id: ID, code: 'CODE', email: 'someone@example.com', token: 'device', platform: 'ios',
       scanType: 'label', baseline: { name: 'Barolo' }, final: { name: 'Barbera' }, mimeType: 'image/jpeg', storagePath: `${ID}/photo.jpg`,
       event: { type: 'INITIAL_PURCHASE', app_user_id: ID, entitlement_ids: ['pro'] },
@@ -217,7 +221,7 @@ for (const name of names.filter((name) => VERIFY_JWT[name])) {
 
 for (const name of names.filter((name) => !VERIFY_JWT[name])) {
   test(`${name}: uses the secret key`, async () => {
-    const { clients, lines } = await call(name, { 'x-push-dispatch-secret': PUSH_SECRET, Authorization: WEBHOOK_AUTH }, null)
+    const { clients, lines } = await call(name, { 'x-push-dispatch-secret': PUSH_SECRET, 'x-evidence-secret': EVIDENCE_SECRET, Authorization: WEBHOOK_AUTH }, null)
     assert.ok(clients.length > 0)
     assert.deepEqual([...new Set(clients.map((client) => client.key))], [SECRET])
     assert.doesNotMatch(lines.join('\n'), /using SUPABASE_/)
