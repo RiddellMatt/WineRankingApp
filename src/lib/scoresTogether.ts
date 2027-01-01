@@ -43,6 +43,13 @@ interface Told {
 
 const told = new WeakMap<Wine, Told>()
 
+/** Legal classes written after a place: "Barolo DOCG" is Barolo. */
+const CLASSES = new Set(['aoc', 'aop', 'ava', 'do', 'doc', 'doca', 'docg', 'igt'])
+
+/** A saved region's places the lists don't know. "Napa Valley California" isn't one more: every word of it is known. */
+const morePlaces = (region: string) =>
+  unknownPlaces(region).filter((place) => readPieces(place.split(' ')).some((piece) => piece.kind === 'rest' && !CLASSES.has(piece.id)))
+
 /** What a wine's own fields say about which bottle it is, read once. */
 function tell(wine: Wine): Told {
   let known = told.get(wine)
@@ -55,7 +62,7 @@ function tell(wine: Wine): Told {
     known = {
       maker: namesMaker(winery),
       ownName: hasOwnWord(name.rest.filter((word) => !makers.includes(word)), words),
-      places: new Set([...name.regions, ...sumUp(readPieces(tellingWords(region))).regions, ...unknownPlaces(region)]),
+      places: new Set([...name.regions, ...sumUp(readPieces(tellingWords(region))).regions, ...morePlaces(region)]),
       grapes: [...new Set([...realGrapes(name), ...realGrapes(sumUp(readPieces(tellingWords(wine.varietal ?? ''))))])],
     }
     told.set(wine, known)
@@ -67,6 +74,8 @@ const shareOne = <T,>(a: Iterable<T>, b: Iterable<T>) => {
   const others = new Set(b)
   return [...a].some((each) => others.has(each))
 }
+
+const samePlaces = (a: Set<string>, b: Set<string>) => a.size > 0 && a.size === b.size && [...a].every((place) => b.has(place))
 
 /** The name and winery as compared. What differs here is never one bottle. */
 const nameKey = (wine: Wine) => `${identityText(wine.name)}|${identityText(wine.winery ?? '')}`
@@ -81,8 +90,9 @@ function isOneBottle(a: Wine, b: Wine): boolean {
   const [one, other] = [tell(a), tell(b)]
   if (!one.maker || !other.maker) return false
   if (one.grapes.length > 0 && other.grapes.length > 0 && !shareOne(one.grapes, other.grapes)) return false
-  // One maker can sell a "Cabernet Sauvignon" from each of two valleys: then the place has to be the same.
-  return one.ownName || shareOne(one.places, other.places)
+  // One maker can sell a "Cabernet Sauvignon" from each of two valleys: then the places have to be the same, all of
+  // them. "Russian River Valley, Sonoma" isn't "Dry Creek Valley, Sonoma", and "Sonoma" alone could be either.
+  return one.ownName || samePlaces(one.places, other.places)
 }
 
 /**
@@ -222,19 +232,25 @@ export function foldRuns(events: readonly ActivityEvent[], keep: (event: Activit
   })
 }
 
-/** Decanti's own line in the note of a saved wine (`friendWineToWishlist`). */
-const SAVED_FROM = /Saved from (?:.{1,60}|.+?)['’]s cellar/g
+/**
+ * Decanti's own line in the note of a saved wine (`friendWineToWishlist`), with any brackets
+ * around it and the mark after it. It is taken out of a friend's note, and nothing else is.
+ */
+const LINE = String.raw`Saved from .+?['’]s cellar`
+const SAVED_FROM = new RegExp(String.raw`[ \t]*(?:\(\s*${LINE}\.?\s*\)|\[\s*${LINE}\.?\s*\]|${LINE})([ \t]*[.!?,;:–—-])?`, 'g')
 
 /** A note without that line, which isn't the person's own words. */
 function withoutSavedFrom(note: string): string {
   if (!note.includes('Saved from ')) return note
   return note
-    .split('\n')
+    .split(/\r?\n/)
     .flatMap((line) => {
-      const rest = line.replace(SAVED_FROM, '')
+      // The mark after it stays only when their words run up to the line with none of their own.
+      const rest = line.replace(SAVED_FROM, (_, mark: string | undefined, at: number) =>
+        /(^|[.!?,;:–—([-])\s*$/.test(line.slice(0, at)) ? ' ' : (mark ?? ''),
+      )
       if (rest === line) return [line]
-      // Nor the brackets, or the full stop, that stood around it.
-      const words = rest.replace(/\(\s*\)|\[\s*\]/g, '').replace(/^[\s.,;:–—-]+/, '').replace(/\s{2,}/g, ' ').trim()
+      const words = rest.replace(/\s{2,}/g, ' ').replace(/^[\s.,;:–—-]+|[\s,;:–—-]+$/g, '')
       return words ? [words] : []
     })
     .join('\n')

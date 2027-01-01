@@ -58,6 +58,22 @@ test('two wines are one bottle only when both say enough to tell', () => {
   assert.equal(same('Cabernet Sauvignon', oak('California')), false)
   assert.equal(same('Cabernet Sauvignon', oak('Napa Valley, California'), oak('Napa Valley')), true)
   assert.equal(same('Estate Reserve', oak('')), false)
+  // Every place written has to agree: a wider one in common says nothing about the narrower.
+  const pinot = (one: string, other: string) => same('Pinot Noir', oak(one), oak(other))
+  for (const [one, other] of [
+    ['Russian River Valley, Sonoma', 'Dry Creek Valley, Sonoma'],
+    ['Stags Leap District, Napa Valley', 'Rutherford, Napa Valley'],
+    ['Gevrey-Chambertin, Burgundy', 'Volnay, Burgundy'],
+    ['Russian River Valley, Sonoma', 'Sonoma'],
+    ['Bennett Valley Sonoma', 'Sonoma'],
+  ] as const) assert.equal(pinot(one, other), false, `${one} / ${other}`)
+  for (const [one, other] of [
+    ['Russian River Valley, Sonoma', 'Sonoma County, Russian River'],
+    ['Napa Valley California', 'Napa Valley'],
+    ['Barolo DOCG', 'Barolo'],
+    ['Bourgogne AOC, France', 'Burgundy'],
+  ] as const) assert.equal(pinot(one, other), true, `${one} / ${other}`)
+  assert.equal(same('Tignanello', { region: 'Chianti, Tuscany' }, { region: 'Bolgheri, Tuscany' }), true, 'a name of its own is enough')
   assert.equal(same('Barolo Riserva', { winery: 'Marchesi di Barolo' }), true, 'the name says the place')
   // What the two fill in may not disagree.
   assert.equal(same('Lumina', { type: 'White' }, { type: 'Rosé' }), false)
@@ -156,6 +172,18 @@ test('only their own words are quoted', () => {
     [`Worth the wait. (${line})`, 'Worth the wait.'],
     [`${line}\n${line}\nSmoky.`, 'Smoky.'],
     ['Saved from the sink by Ana.', 'Saved from the sink by Ana.'],
+    // Nothing else goes, whatever else the note says.
+    [`${line}. Better than anything in Ana's cellar.`, "Better than anything in Ana's cellar."],
+    [`${line} and now in Ana's cellar`, "and now in Ana's cellar"],
+    [`Smoky. ${line}. Ana's cellar has two.`, "Smoky. Ana's cellar has two."],
+    [`Smoky. ${line}.`, 'Smoky.'],
+    [`Smoky, ${line}.`, 'Smoky'],
+    [`Smoky ${line}.`, 'Smoky.'],
+    [`Smoky. (${line}). Worth it.`, 'Smoky. Worth it.'],
+    [`Smoky - ${line}`, 'Smoky'],
+    [`${line}. Smoky. ${line}.`, 'Smoky.'],
+    [`${line}\r\nSmoky.\r\n${line}`, 'Smoky.'],
+    [`Smoky.\r\n\r\n${line}\r\n\r\nWorth the wait.`, 'Smoky.\n\nWorth the wait.'],
   ] as const) {
     assert.equal(said(note), left, note)
     assert.equal(asShown(wine('A', 8, { notes: note })).notes, left, note)
