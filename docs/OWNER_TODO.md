@@ -10,11 +10,6 @@ Newest first under To do. Each item says where it came from and why it matters. 
 
 Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a link for the full steps.
 
-### Pull requests waiting for your decision
-
-- [ ] [#1142](https://github.com/RiddellMatt/WineRankingApp/pull/1142): Reports are kept for 90 days after an account is deleted (#1138)
-- [ ] [#1173](https://github.com/RiddellMatt/WineRankingApp/pull/1173): Ask before any way of closing a form throws away what was entered (#696)
-
 ### Do now, on your phone
 
 **Reply to Claude in chat**
@@ -42,7 +37,8 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 3. Before launch, free: [register Decanti with NCMEC's CyberTipline](#email-alert-for-user-reports-617) (step 7).
 4. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
 5. Before the store submission, ready now: [turn on the deletion of guest accounts left behind](#delete-guest-accounts-left-behind-1030). One setting in Supabase.
-6. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
+6. Before the store submission: [have the lawyer read the new wording about keeping reports](#keep-reports-for-90-days-after-an-account-is-deleted-1138).
+7. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
 
 ### Waiting for the next TestFlight build
 
@@ -57,6 +53,12 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Keep reports for 90 days after an account is deleted (#1138)
+
+You approved the wording, the migration `20270118` and the merge in chat on 2027-01-02, and Claude finishes them (#1142). One thing is left.
+
+- [ ] **Have the lawyer read the new wording** (2027-01-02, #1138), along with the rest of the policy: the [privacy policy](https://decantiwine.com/privacy.html), under "How long we keep it", and the [delete-account page](https://decantiwine.com/delete-account.html), under "What stays". Check too that your App Store and Google Play answers about privacy and account deletion still fit. Why: it is a public promise, and the stores compare it with the form.
 
 ### The new screens on your iPhone (build 132)
 

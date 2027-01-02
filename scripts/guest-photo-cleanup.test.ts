@@ -14,6 +14,8 @@ type Handler = (req: Request) => Promise<Response>
 const UID = '3f6c2a1e-8b4d-4c1a-9e2f-7a5b6c8d9e01'
 const SECRET = 'test-secret'
 const FILES = ['a/b/1.jpg', 'a/b/2.jpg']
+/** The holds for reports are tested in report-holds-database.test.ts. This database doesn't have them. */
+const MISSING = { data: null, error: { code: 'PGRST202', message: 'no such function' } }
 
 const g = globalThis as Record<string, unknown>
 let handler: Handler
@@ -35,7 +37,7 @@ g.__createClient = () => ({
     getUser: async () => ({ data: { user: { id: UID, identities: [], app_metadata: {} } }, error: null }),
     admin: { signOut: async () => ({ error: null }), deleteUser: async (who: string) => (happened.push(who === UID ? 'account' : `guest ${who}`), deleteUser()) },
   },
-  rpc: async (name: string, args: { for_account: string | null; for_guest: string | null }) => name === 'leftover_guests' ? leftover(args) : (happened.push(`${name} ${args.for_account}`), listed(args)),
+  rpc: async (name: string, args: { for_account: string | null; for_guest: string | null }) => name === 'leftover_guests' ? leftover(args) : name.startsWith('report_hold_') ? MISSING : (happened.push(`${name} ${args.for_account}`), listed(args)),
   storage: {
     from: (bucket: string) => ({
       list: async () => (scansFail && bucket === 'ai-scan-uploads' ? { data: null, error: new Error('list failed') } : { data: [], error: null }),
