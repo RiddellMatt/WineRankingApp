@@ -348,6 +348,23 @@ test('a guest who left before the answer came is not signed in again by it', asy
   app.close()
 })
 
+test('a try that ends first leaves the one still on its way its good answer', async () => {
+  const app = await openGuest()
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  const code = mail.code('gus@example.com')!
+  let answer = () => {}
+  held = { path: '/auth/v1/verify', until: new Promise<void>((resolve) => (answer = resolve)) }
+  const first = app.auth.verifyEmailCode('guest_save', 'gus@example.com', code)
+  await later()
+  held = null
+  assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', '000000'), { status: 'error', message: RESET_CODE_FAILED })
+  answer()
+  assert.deepEqual(await first, { status: 'ok' })
+  await later()
+  assert.deepEqual([app.auth.isGuest, app.auth.user?.id, ended], [false, GUEST.id, []])
+  app.close()
+})
+
 test('an accepted code whose session this phone could not store saves the account on the next try', async () => {
   const app = await openGuest()
   await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')

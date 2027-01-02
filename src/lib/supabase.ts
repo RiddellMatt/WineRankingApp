@@ -45,8 +45,8 @@ const cancelling = (send: typeof fetch): typeof fetch => (input, init) => {
 /** The server's code, here, for a session that isn't the guest's who asked. */
 const OTHER_ACCOUNT = 'other_account'
 
-/** Whether an account is the guest saving theirs with a code right now. Null while nobody is. */
-let isSavingGuest: ((id: string | undefined) => boolean) | null = null
+/** One for each code a guest has on its way: whether an account is that guest's. Tries can overlap. */
+const savingGuests = new Set<(id: string | undefined) => boolean>()
 
 function savesGuest(input: RequestInfo | URL, init?: RequestInit): boolean {
   const address = input instanceof Request ? input.url : String(input)
@@ -61,7 +61,7 @@ const onlyThisGuest = (send: typeof fetch): typeof fetch => async (input, init) 
   const response = await send(input, init)
   if (!response.ok || !savesGuest(input, init)) return response
   const answer = (await response.clone().json().catch(() => null)) as { access_token?: string; user?: { id?: string } } | null
-  if (!answer?.access_token || isSavingGuest?.(answer.user?.id)) return response
+  if (!answer?.access_token || [...savingGuests].some((isOpen) => isOpen(answer.user?.id))) return response
   void spareAuth().admin.signOut(answer.access_token, 'local').catch(() => {})
   return new Response(JSON.stringify({ code: OTHER_ACCOUNT, error_code: OTHER_ACCOUNT, message: 'Not the account that asked' }), { status: 409, headers: { 'content-type': 'application/json' } })
 }
@@ -71,12 +71,12 @@ const onlyThisGuest = (send: typeof fetch): typeof fetch => async (input, init) 
  * but not for them, and nothing on this phone has changed.
  */
 export async function verifyCodeOfGuest(email: string, token: string, isOpen: (id: string | undefined) => boolean) {
-  isSavingGuest = isOpen
+  savingGuests.add(isOpen)
   try {
     const { data, error } = await getSupabase().auth.verifyOtp({ email, token, type: 'email_change' })
     return { session: data.session, error, otherAccount: error?.code === OTHER_ACCOUNT }
   } finally {
-    isSavingGuest = null
+    savingGuests.delete(isOpen)
   }
 }
 
