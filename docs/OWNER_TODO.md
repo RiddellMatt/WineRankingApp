@@ -17,6 +17,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#1140](https://github.com/RiddellMatt/WineRankingApp/pull/1140): A guest's code is checked against their own request first (#1136)
 - [ ] [#1141](https://github.com/RiddellMatt/WineRankingApp/pull/1141): Share a wine list to Decanti from Mail, drive apps and Files (iPhone)
 - [ ] [#1142](https://github.com/RiddellMatt/WineRankingApp/pull/1142): Reports are kept for 90 days after an account is deleted (#1138)
+- [ ] [#1162](https://github.com/RiddellMatt/WineRankingApp/pull/1162): Know which country a wine comes from: US states, Lebanon and many more regions (#1050)
 
 ### Do now, on your phone
 
