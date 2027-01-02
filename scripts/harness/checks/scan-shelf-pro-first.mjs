@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { assertClearOfTabBar, finishSignIn, pageErrors } from '../index.mjs'
-import { APPLE, cardFaults, CHECKING, DOWN, failNextList, holdReads, holdStoreChecks, isPro, later, looks, planServer, SAVED, saveSheet, scanCard, scanCounter, scanMenuPhoto, startSignIn, tap, withApp } from '../check-helpers.mjs'
+import { APPLE, cardFaults, CHECKING, DOWN, failNextList, holdReads, holdStoreChecks, isPro, later, looks, NONE_LEFT, planServer, SAVED, saveSheet, scanCard, scanCounter, scanMenuPhoto, startSignIn, tap, withApp } from '../check-helpers.mjs'
 
 export const name = 'scan: with no free AI scan left, every way to a new shelf photo opens the Pro sheet before the camera; labels, menus, Pro and a count not known yet still get the camera (#1070)'
 
@@ -121,17 +121,17 @@ export const check = async () => {
       })
     },
 
-    // 2, 3: a failed shelf card's button for another photo.
+    // 2, 3: a failed shelf card. Another photo needs Pro, so its button is named for that, and the card says why (#1008).
     async () => {
       const server = scanCounter({ used: 4, answer: () => ({ wines: [], remaining: 0 }) })
       await app({ account: 'free', tabBar: 'ios', routes: server.routes }, async (page) => {
         await scanMenuPhoto(page, 'shelf')
-        const another = scanCard(page).getByRole('button', { name: 'Try another photo' })
-        await another.waitFor()
+        const goPro = scanCard(page).getByRole('button', { name: 'Go Pro' })
+        await goPro.waitFor()
         await later(500)
         await shot(page, 'failed-card')
-        await saysWhyOnce(page, 'failed shelf card')
-        await opensPro(page, [another], 'failed shelf card')
+        assert.deepEqual([await scanCard(page).getByRole('button').count(), await said(page, NONE_LEFT), await said(page, LINE), await said(page, OLD_LINE)], [1, 1, 0, 0], 'failed shelf card: why, once')
+        await opensPro(page, [goPro], 'failed shelf card')
         assert.match(await scanCard(page).innerText(), /Couldn't read any labels/)
       })
     },
