@@ -13,35 +13,35 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#1067](https://github.com/RiddellMatt/WineRankingApp/pull/1067): Reports: a private place to hold reported files as evidence (#828)
+- [ ] [#1078](https://github.com/RiddellMatt/WineRankingApp/pull/1078): Email sign-up: only a password set after the address is confirmed opens the account (#1049)
+- [ ] [#1079](https://github.com/RiddellMatt/WineRankingApp/pull/1079): Delete a guest account 30 days after its wines moved to another account (#1030)
+- [ ] [#1087](https://github.com/RiddellMatt/WineRankingApp/pull/1087): Import: say which wines are saved as Red, that bottle counts stay out, and the way on from letter grades (#998, Part A)
 
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
 1. [Say whether a Google Play listing exists](#store-screenshots-514). The store pictures are checked; uploading them waits for the release build.
-2. Before launch: [go through the points kept off GitHub](#points-kept-off-github-to-go-through-with-claude), in a new chat.
 
 **In your phone's browser or mail**
 
-3. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
-4. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
-5. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30; they say 2 to 3 business days.
+2. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
+3. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
+4. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30; they say 2 to 3 business days.
 
 **In the app, on the current TestFlight build** (132, 2027-01-01; from `cfd4a460`)
 
-6. [The new screens on build 132](#the-new-screens-on-your-iphone-build-132): Cellar, wine details, Add, a menu scan, Social, Passport and Stats. About 10 minutes.
-7. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
-8. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-9. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
+5. [The new screens on build 132](#the-new-screens-on-your-iphone-build-132): Cellar, wine details, Add, a menu scan, Social, Passport and Stats. About 10 minutes.
+6. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
+7. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+8. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
-1. Before launch: [set up the private place for reported files](#private-place-for-reported-files-828). Start by saving its secret in Supabase, then tell Claude in a new chat.
-2. The D-U-N-S number arrived on 2026-12-31: [ask Apple to convert the account, then open the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
-3. Before launch, free: [register Decanti with NCMEC's CyberTipline](#email-alert-for-user-reports-617) (step 7).
-4. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
-5. Before the store submission, once Claude has closed #1082: [turn on the deletion of guest accounts left behind](#delete-guest-accounts-left-behind-1030). One setting in Supabase.
-6. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
+1. The D-U-N-S number arrived on 2026-12-31: [ask Apple to convert the account, then open the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
+2. Before launch, free: [register Decanti with NCMEC's CyberTipline](#email-alert-for-user-reports-617) (step 7).
+3. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
+4. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
 
 ### Waiting for the next TestFlight build
 
@@ -66,61 +66,23 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   4. Menu scan: the waiting screen is solid, with no tab bar or ad showing. Then tap a few wines: each opens in place and the list doesn't jump.
   5. Social: tap "…" on the last post above the tab bar. The whole menu shows.
   6. Passport: the stamps show flags, and a swipe from the left edge goes back to Profile.
-  7. Stats: skip it in this build. It is being replaced, and [its own item](#the-new-stats-screen-on-your-iphone-994) says what to look at in the next one.
+  7. Stats: see [its own item](#the-new-stats-screen-on-your-iphone-994).
 
   Tell Claude what looks wrong; a screenshot helps. Why: they were checked in a browser at both iPhone sizes, never on a real phone.
-
-### Points kept off GitHub, to go through with Claude
-
-- [ ] **Go through the points kept off GitHub** (2027-01-01, from the day shift of 2026-12-31, 7:10pm ET). They are in [that shift's chat](https://claude.ai/code/session_018BtSFURnFLuZZAvuaUQR6X), in the long reply that lists what waits on you, under "Private, not on GitHub". Open a new chat, paste that section, and ask Claude to help you decide on the first one and fix the rest. Why: the first needs your decision before launch, and this repo is public, so the details aren't written here.
-
-### Private place for reported files (#828)
-
-Added 2027-01-01 by the day shift of 2026-12-31, 7:10pm ET (issue #828, pull request #1067). Required before launch: the law asks that what we report to NCMEC is kept for a year where only people who need it can open it. The database change is live and checked since 2027-01-01 and nothing uses it yet. The order matters: the secret before the merge, because the merge publishes the privacy sentence.
-
-- [ ] **1. Save the function's secret** (2026-12-31, #828). Let your password manager make a password of 40 letters and digits, and keep it there as "Decanti hold-evidence". Then Supabase > Edge Functions > Secrets > add `HOLD_EVIDENCE_SECRET` with that value. Never paste it in chat. Why: without it, or with one under 32 characters, the function refuses every call.
-- [ ] **2. Read the new privacy sentence** (2026-12-31, #828), at https://decantiwine.com/privacy.html under "How long we keep it": "If we report content to NCMEC, we keep a copy of it and related account details for 1 year in a restricted store, even if the account or content is deleted." It goes live when the pull request merges (until then it is in the pull request), so say so before the merge if you want other words. Why: it is a public promise.
-- [ ] **3. Merge, then deploy** (2026-12-31, #828). Reply "the evidence secret is saved, merge and deploy #1067" in a new chat. Claude brings the pull request up to date with `main`, merges it, deploys `hold-evidence` straight after in the same chat, and reports the version. Why: from the merge on, the privacy policy promises a store that only works once the function is live.
-- [ ] **4. Test it with harmless files** (2026-12-31, #828), on the test account only, about 10 minutes.
-  1. In Supabase > SQL Editor, run this and copy the ID it prints. You also get the usual report email.
-
-     ```sql
-     insert into public.user_reports (reporter_id, target_user_id, reason, note)
-     select r.id, t.id, 'other', 'evidence test, harmless' from auth.users r, auth.users t
-     where r.email = 'testdecanti+free@gmail.com' and t.email = 'testdecanti@gmail.com'
-     returning id, target_user_id;
-     ```
-
-  2. Storage > `wine-photos` > the folder named with the `target_user_id` it printed (create it if it isn't there): upload any harmless picture as `evidence-test.jpg`.
-  3. Edge Functions > `hold-evidence` > Test: method POST, header `x-evidence-secret` with the secret, body `{"report_id": "THE ID", "remove": ["wine-photos/THE TARGET_USER_ID/evidence-test.jpg"]}`. If that page has no place for a header, stop and tell Claude.
-  4. Expect `"ok": true` and `"removed": 1`. Send Claude the answer: it holds counts only. `"ok": false` with only `missing` above zero, and `"run_again": false`, is fine here too: it means a wine on the test account names a photo that no longer exists. Look yourself that `evidence-test.jpg` is gone from `wine-photos` and that `evidence` has a folder named with the report ID.
-  5. Run the same once more: the same answer again.
-  6. Clean up: delete that folder in Storage > `evidence`, and the row in Table Editor > `user_reports`.
-
-  Why: it has run against a local copy of Supabase, never against the real one.
-- [ ] **5. Check two-factor sign-in on your Supabase login** (2026-12-31, #828). Supabase > your picture > Account preferences > Security: an authenticator app should be listed. If not, add one. Check too that nobody else is a member of the organization. Why: whoever can open the dashboard can open the evidence.
-
-### Delete guest accounts left behind (#1030)
-
-Added 2026-12-31 by the night shift (issue #1030). You decided on 2026-12-30 that Decanti deletes a guest account 30 days after its wines moved to another account, before the store submission. It starts as a dry run that only counts, so nothing is deleted until the step below. The migration, both functions and the new privacy words went in on 2027-01-01.
-
-- [ ] **Turn off the dry run** (2026-12-31, #1030), before the store submission, once [#1082](https://github.com/RiddellMatt/WineRankingApp/issues/1082) is closed (Claude works on it; the test and the "same values" migration are done). In the Supabase dashboard: Edge Functions > Secrets > add the name `DELETE_LEFTOVER_GUESTS` with the value `on`, in small letters and without spaces or quotes. It isn't a secret. Then tell Claude "leftover guests is on": it checks the next daily run, where the throwaway guest from the test of 2027-01-01 should be the one deleted. Until then, leave the wine "Leftover guest test" in the free test account as it is: without it, the guest is kept. To stop it again, delete that entry. Why: until then the pages promise a deletion that doesn't happen. A deleted guest can't be brought back.
 
 ### Email sign-up, before Confirm email goes on (#931)
 
 - [x] **Resend: turn off tracking and check the plan** (2026-12-30, #931, night shift). About 3 minutes. Resend → Domains → your domain: turn off click tracking and open tracking. Then check which plan you're on: the free one allows 100 emails a day, which is enough for testing but may not be for launch day. Why: tracking can break the links and codes in sign-in emails, and past the limit people can't sign up by email or reset a password. **Done 2026-12-30:** click and open tracking are both off (Matt). The plan is the free one: 3,000 emails a month and 100 a day, with no card on file.
 - [ ] **Resend: move to a paid plan in launch week** (2026-12-30, #931). Resend → Settings → Billing → Upgrade, next to Transactional, a few days before the release goes live. Check the price there first. Why: the free plan stops at 100 emails a day, so with Confirm email on, about 100 email sign-ups and password resets in one day would lock out the next person.
 - [ ] **Supabase: replace two email templates** (2026-12-30, #931). About 5 minutes; safe while the setting is off. Supabase → Authentication → Emails: open **Confirm sign up**, set the subject to `Your Decanti code` and paste the text for it from `mobile/STORE_RELEASE.md` ("Confirming an email address"). Do the same for **Change email address**. Then under Sign In / Providers → Email, check that **Email OTP length** is 6 and note the expiry. Why: the app asks for a code, and today's emails have a link instead.
-- [ ] **Supabase: turn on Confirm email, with Claude in the chat** (2026-12-30, #931). About 20 minutes, only once the templates above are in (the migration was applied on 2027-01-01), testers have updated to a build that has the code screen and the #1049 and #1081 changes, and one real password-reset code has arrived. At least a week before the App Store submission. First, Claude runs the migration's check again and goes on only if it shows `triggers` 1 and `enabled` true. Then, in Supabase, find **Require current password when changing** and **Secure password change** (likely on the same page as Confirm email, below). Both should be off: with the first on, a password can't be saved after the code; with the second on, a save more than 24 hours after signing in is refused. If either is on, stop and ask Claude before changing it. Then: Supabase → Authentication → Sign In / Providers → Email → **Confirm email** on. In the same sitting, with addresses you own: (a) sign up, enter the code, sign out, sign in; (b) as a guest with wines, save by email, check the wines are there, sign out, sign in with the password; (c) type a wrong address, then the right one; (d) sign up without entering the code, then Continue with Google with that address; (e) sign up, close the app fully, open it, enter the code: it asks for a new password, and only that one signs in; (f) do (e) again with another address, but sign out instead of choosing a password, then use "Forgot password?" and check that it gets you in. If anything fails, turn it off again. After that, anyone who signed up while it was on and never entered their code can sign up again and get in, but must use "Forgot password?" the next time. That needs email to be working, so if you turned it off because emails weren't arriving, tell Claude. Why: an account should belong to an address its owner can open. On older builds a new email sign-up gets stuck.
+- [ ] **Supabase: turn on Confirm email, with Claude in the chat** (2026-12-30, #931). About 20 minutes, only once the app change is merged, testers have updated to a build with it, both items above are done, #1049 is closed, and one real password-reset code has arrived. At least a week before the App Store submission. First, in Supabase, find **Require current password when changing** and **Secure password change** (likely on the same page as Confirm email, below). Both should be off: with the first on, a password can't be saved after the code; with the second on, a save more than 24 hours after signing in is refused. If either is on, stop and ask Claude before changing it. Then: Supabase → Authentication → Sign In / Providers → Email → **Confirm email** on. In the same sitting, with addresses you own: (a) sign up, enter the code, sign out, sign in; (b) as a guest with wines, save by email, check the wines are there, sign out, sign in with the password; (c) type a wrong address, then the right one; (d) sign up without entering the code, then Continue with Google with that address; (e) sign up, close the app fully, open it, enter the code: it asks for a new password, and only that one signs in. If anything fails, turn it off again. Why: an account should belong to an address its owner can open. On older builds a new email sign-up gets stuck.
 
 ### The new Stats screen on your iPhone (#994)
 
-- [ ] **Look at Stats in the next TestFlight build after #1116 merges** (2027-01-01, #1116; build 132 still has the old screen with the dots). About 3 minutes.
-  1. Open Stats with your own cellar and go through the five tabs: Price, Type, Country, Grape, Scores. Each should say one thing you understand without a key.
-  2. Check that each headline matches the figures under it.
-  3. Tap a price range, a country and a score column: each opens its wines. Tap Best value and Biggest splurge: each opens its top 3.
-  4. In the iPhone's settings, set the text size larger and open Stats again. The tab row should scroll sideways, and it should be obvious that there are more tabs.
-  Why: it was checked in a browser at both iPhone sizes, never on a real phone.
+- [ ] **Look at Stats in TestFlight build 132** (2026-12-30, PR #1005). About 2 minutes.
+  1. Open Profile, then Stats, with your own cellar.
+  2. Check that the headline matches the numbers under it, the dots are easy to read, and tapping best value and biggest splurge opens their lists.
+  Why: it was checked in a browser at both iPhone sizes, never on a real phone, and some of your averages will differ from the old screen.
 
 ### Ads before launch (#558)
 
@@ -535,11 +497,6 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
-- [x] **Supabase: apply the migration for email sign-ups, with Claude in the chat** (2026-12-31, #1049). About 5 minutes, once its pull request is merged and before Confirm email goes on. Say in the chat that `20270115_new_email_drops_earlier_password.sql` may be applied and stay there while Claude does it; Claude runs the check at the top of the file before and after, and you sign up once by email, with an address you own, to see that today's sign-up still works. It does nothing while the setting is off. Why: the app relies on it once people confirm their address with a code. **Done 2027-01-01:** you approved it in chat, Claude applied it and its check passed (`triggers` 1, `enabled` true). A new email sign-up on a throwaway address still works: signed up, signed in with the password, then deleted.
-- [x] **1. Say OK to the migration** (2026-12-31, #1030). Reply "apply the leftover guests migration" in chat and stay there while Claude applies `supabase/migrations/20270114_leftover_guests.sql` and checks it. It keeps the record of a move for longer, stops the photo clean-up for a banned guest or account, adds a trigger so the database itself notes when a wine is added or changed, and adds two functions that only say which guests are due. It deletes and changes no row when applied. After the merge and the migration, Claude deploys `clean-scan-uploads` and `delete-account`. Why: without it the daily job has nothing to go by. **Done 2027-01-01:** you approved it in chat and its check passed. `clean-scan-uploads` is live as version 9 and `delete-account` as version 16, both checked with real calls.
-- [x] **2. Read the new words before the merge** (2026-12-31, #1030 and #1023; reworded 2027-01-01 after QA). The spec gave only the first sentence. The second is new and needs your OK. Both go live with the merge, on the privacy page under "How long we keep it" and on the delete-account page under "What stays": "If you bring all of a guest account's wines into another account, we delete the guest account, and any link it shared, 30 days later. We keep it if we can't confirm that every wine and photo is still in the other account, if the guest account has Pro or is used again, or if a report or a suspension is involved." The delete-account page no longer adds "as long as that other account still exists": the second sentence covers it. Say so if you want other words. Why: they are public promises, and have to be live before step 4. **Done 2027-01-01:** you approved the words in chat.
-- [x] **1. Say OK to a test on one throwaway guest** (2026-12-31, #1030). Reply "test the leftover guests" in chat. Claude makes a new guest, brings its wine into the free test account, dates that one record back 31 days in the database, and shows you the dry run's count: 1 due, 0 deleted. Why: no guest had been moved yet on 2026-12-31, so without a test the dry run has nothing to count for its first 30 days. **Done 2027-01-01:** you approved it in chat. The real daily job answered "due 1, deleted 0", and the guest and its wine are still there.
-- [x] **2. Say OK to the "same values" migration** (2027-01-02, [#1095](https://github.com/RiddellMatt/WineRankingApp/issues/1095)). Reply "apply the same values migration" in chat and stay there while Claude applies `supabase/migrations/20270116_leftover_guest_same_values.sql` and runs the check written in it, before and after. It replaces one function that only reads, and deletes and changes no row. Why: with the version that is live now, a change a guest made to a wine could, in a rare chain of events, be deleted while the only other copy is on their phone. Afterwards a guest is only deleted while the other account holds every one of their wines with the same values. It has to be in before step 3. **Done 2027-01-01:** you approved it in chat. Applied before the merge of #1131; its check passed before and after, and no wine changed.
 - [x] **Look through the list of email accounts** (2026-12-30, #931, night shift). Matt said in chat on 2026-12-30 that he knows every account, so no clean-up is needed.
 - [x] **Make one Sandbox purchase from "Go Pro, import all"** (2026-12-29, issue #877). On TestFlight build 131 or later; about 5 minutes. TestFlight purchases are free.
   1. Ask Claude in chat for the test spreadsheet (30 rated wines) and save it to Files on the iPhone.
