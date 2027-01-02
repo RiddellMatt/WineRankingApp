@@ -4,6 +4,7 @@ import type { FriendCellarSnapshot, PersonalPassport } from '../src/lib/explorer
 import { computeJourneyProgress } from '../src/lib/journeys'
 import {
   buildCountryStamps,
+  countryFlag,
   compareWithFriends,
   drankSummary,
   journeyNextStep,
@@ -14,6 +15,7 @@ import {
   triedAt,
 } from '../src/lib/passportAtlas'
 import { winesForCountry } from '../src/lib/passportStampWines'
+import { WINE_COUNTRIES } from '../src/lib/wineCountries'
 import { countDrinkLocations, countOriginCountries, countRegions } from '../src/lib/wineGeo'
 import type { Wine } from '../src/types'
 
@@ -52,10 +54,8 @@ test('a stamp carries the day and type of the first wine tried there, newest cou
 })
 
 test('every country a stamp can have has its flag', () => {
-  const countries = ['Argentina', 'Australia', 'Austria', 'Canada', 'Chile', 'France', 'Georgia', 'Germany', 'Greece', 'Hungary', 'Italy', 'New Zealand', 'Portugal', 'South Africa', 'Spain', 'United States']
-  const stamps = buildCountryStamps(countries.map((country) => wine(country)))
-  assert.deepEqual(stamps.map((s) => s.country).sort(), countries)
-  assert.ok(stamps.every((s) => /^\p{Regional_Indicator}{2}$/u.test(s.flag)))
+  for (const country of WINE_COUNTRIES) assert.match(countryFlag(country), /^\p{Regional_Indicator}{2}$/u, country)
+  assert.equal(new Set(WINE_COUNTRIES.map(countryFlag)).size, WINE_COUNTRIES.length)
 })
 
 test('the active journey is the closest to done, then the one tried last', () => {
@@ -95,21 +95,21 @@ test('where they come from: a place we can’t match to a country still counts, 
     const passport = passportOf(wines)
     return [...Object.values(originsSummary(passport, wines)), passport.regions.map((r) => `${r.label} ${r.count}`).join(', ')]
   }
-  assert.deepEqual(said(...of(6, 'California'), ...of(2, 'Tuscany, Italy')), [
-    'Red wine from California is what you log most', '6 of your 8 wines. All 8 come from 2 regions.', 'California 6, Tuscany, Italy 2',
+  assert.deepEqual(said(...of(6, 'Highland Vineyard'), ...of(2, 'Tuscany, Italy')), [
+    'Red wine from Highland Vineyard is what you log most', '6 of your 8 wines. All 8 come from 2 regions.', 'Highland Vineyard 6, Tuscany, Italy 2',
   ])
-  assert.deepEqual(said(...of(2, 'lebanon'), ...of(2, 'Rioja')), [
-    'Red wine from Lebanon and red wine from Spain are level', '2 wines each, of your 4. All 4 come from 2 regions.', 'Lebanon 2, Rioja 2',
+  assert.deepEqual(said(...of(2, 'old cellar'), ...of(2, 'Rioja')), [
+    'Red wine from Old Cellar and red wine from Spain are level', '2 wines each, of your 4. All 4 come from 2 regions.', 'Old Cellar 2, Rioja 2',
   ])
-  assert.deepEqual(said(...of(3, 'California'), ...of(2, 'Lebanon')), [
-    'Red wine from California is what you log most', '3 of your 5 wines. All 5 come from 2 regions.', 'California 3, Lebanon 2',
+  assert.deepEqual(said(...of(3, 'Highland Vineyard'), ...of(2, 'Old Cellar')), [
+    'Red wine from Highland Vineyard is what you log most', '3 of your 5 wines. All 5 come from 2 regions.', 'Highland Vineyard 3, Old Cellar 2',
   ])
-  assert.deepEqual(said(...of(1, 'California'), ...of(1, 'Lebanon'), ...of(2, '')), [
-    '2 wines, each from a different region', 'Your other 2 wines have no region.', 'California 1, Lebanon 1',
+  assert.deepEqual(said(...of(1, 'Highland Vineyard'), ...of(1, 'Old Cellar'), ...of(2, '')), [
+    '2 wines, each from a different region', 'Your other 2 wines have no region.', 'Highland Vineyard 1, Old Cellar 1',
   ])
   // No region at all is no place: it takes no part in the claim.
-  assert.deepEqual(said(...of(3, 'California'), ...of(2, '  ')), [
-    'Red wine from California is what you log most', '3 of your 5 wines. The 3 with a region come from California.', 'California 3',
+  assert.deepEqual(said(...of(3, 'Highland Vineyard'), ...of(2, '  ')), [
+    'Red wine from Highland Vineyard is what you log most', '3 of your 5 wines. The 3 with a region come from Highland Vineyard.', 'Highland Vineyard 3',
   ])
   assert.deepEqual(said(...of(2, '')), ['Your wines have no region yet', 'Add the region when you log a wine and it shows here.', ''])
 })

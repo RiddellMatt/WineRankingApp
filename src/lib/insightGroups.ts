@@ -1,6 +1,5 @@
 import { compositeScore } from './ranking'
 import { shownAverage } from './scoreScale'
-import { US_STATE_NAMES, wineOriginCountry } from './wineGeo'
 import type { RankingPreference, Wine } from '../types'
 
 /** Wines grouped by type, country or grape on Stats. */
@@ -19,16 +18,6 @@ export const wineCount = (count: number) => (count === 1 ? '1 wine' : `${count} 
 /** "10 wines", or how many of them the average rests on when that is fewer. */
 export const countText = ({ count, rated }: { count: number; rated: number }) =>
   `${wineCount(count)}${rated < count ? `, ${rated} scored` : ''}`
-
-// "Georgia" alone means the country.
-const US_STATES = new Set(US_STATE_NAMES.map(([name]) => name).filter((name) => name !== 'georgia'))
-
-/** The country on Stats, where a US state is also enough. Passport and challenges keep their own rule (#1050). */
-export function statsCountry(wine: Pick<Wine, 'region'>): string | null {
-  const region = wine.region.trim().toLowerCase()
-  const last = region.slice(region.lastIndexOf(',') + 1).trim()
-  return wineOriginCountry(wine) ?? (US_STATES.has(last) ? 'United States' : null)
-}
 
 /** The spelling used most; on a tie, one that isn't all capitals or all small letters. */
 function commonSpelling(spellings: string[]): string {
@@ -120,7 +109,7 @@ const ADJECTIVES: Record<string, string> = {
   Argentina: 'Argentine', Australia: 'Australian', Austria: 'Austrian', Canada: 'Canadian', Chile: 'Chilean',
   France: 'French', Georgia: 'Georgian', Germany: 'German', Greece: 'Greek', Hungary: 'Hungarian', Italy: 'Italian',
   'New Zealand': 'New Zealand', Portugal: 'Portuguese', 'South Africa': 'South African', Spain: 'Spanish',
-  'United States': 'American',
+  'Czech Republic': 'Czech', Netherlands: 'Dutch', 'United Kingdom': 'British', 'United States': 'American',
 }
 
 /** "French wine", or "wine from Lebanon" for a country without a word here. */

@@ -241,16 +241,6 @@ test('wines of unknown country or grape could all be the runner-up\'s', () => {
   assert.equal(groups.mostDrunk(sorted(6, 3), 2), 'A')
 })
 
-test('a US state is the United States on Stats, and nowhere else', () => {
-  const country = (region: string) => groups.statsCountry({ region })
-  for (const region of ['California', ' washington ', 'Oregon', 'New York', 'Texas', 'Virginia', 'Walla Walla, Washington', 'Michigan']) {
-    assert.equal(country(region), 'United States', region)
-  }
-  assert.equal(country('Georgia'), 'Georgia')
-  for (const region of ['Baja California', 'Baja California, Mexico', 'California Road']) assert.equal(country(region), null, region)
-  assert.equal(geo.wineOriginCountry({ region: 'California' }), null)
-})
-
 test('grapes group whatever their capitals and outer spaces, under the usual spelling', () => {
   const rows = ['pinot noir', 'Pinot Noir ', 'Pinot Noir', ' PINOT NOIR', 'merlot', 'Merlot']
   const { groups: grapes } = groups.groupWines(
