@@ -1,0 +1,34 @@
+# The same four files, each shared while Decanti is closed, so the file is what opens it (#940).
+# screen: cellar
+# fresh: yes
+# files: shared-csv.csv shared-tsv.tsv shared-xlsx.xlsx shared-zip.zip
+# share: yes
+# relaunches: 4
+# needs: shared-csv:sheet-1 shared-tsv:sheet-1 shared-xlsx:sheet-1 shared-zip:sheet-1
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- stopApp: com.northline.decanti
+- runFlow:
+    file: ../flow-parts/share-one.yaml
+    env:
+      FILE: shared-csv
+- stopApp: com.northline.decanti
+- runFlow:
+    file: ../flow-parts/share-one.yaml
+    env:
+      FILE: shared-tsv
+- stopApp: com.northline.decanti
+- runFlow:
+    file: ../flow-parts/share-one.yaml
+    env:
+      FILE: shared-xlsx
+- stopApp: com.northline.decanti
+- runFlow:
+    file: ../flow-parts/share-one.yaml
+    env:
+      FILE: shared-zip

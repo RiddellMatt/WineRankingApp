@@ -1,0 +1,121 @@
+# A new person's first wine, by hand: the Add tab fits, the name, the note and the place stay above the
+# keyboard, and "Rate it" opens on the whole rating (#1016, #939). iPhone SE.
+# screen: first-run
+# fresh: yes
+# needs: start-empty empty-cellar add-tab-fits form-keyboard:name form-keyboard:note form-keyboard:place cellar:1:Simulator-Red rate-it
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- assertVisible: "Tried ?\\(0\\)"
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+# Each of these only waits, for the app to measure a screen that holds still.
+- extendedWaitUntil:
+    visible: "Nothing is called this"
+    timeout: 2000
+    optional: true
+- takeScreenshot: add
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Simulator Red"
+- extendedWaitUntil:
+    visible: "Nothing is called this"
+    timeout: 2500
+    optional: true
+- takeScreenshot: name
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- repeat:
+    times: 10
+    while:
+      notVisible:
+        text: "Write a note"
+        above: "Add to cellar"
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- tapOn: "Write a note"
+- tapOn:
+    text: "Anything else about this pour.*"
+    optional: true
+- inputText: "Good"
+- extendedWaitUntil:
+    visible: "Nothing is called this"
+    timeout: 2500
+    optional: true
+- takeScreenshot: note
+- tapOn: "Add wine"
+- repeat:
+    times: 10
+    while:
+      notVisible:
+        text: "More details.*"
+        above: "Add to cellar"
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- tapOn: "More details.*"
+- repeat:
+    times: 10
+    while:
+      notVisible:
+        text: "Where you drank it.*"
+        above: "Add to cellar"
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- tapOn: "Where you drank it.*"
+- repeat:
+    times: 5
+    while:
+      notVisible:
+        text: "City, restaurant, or winery"
+        above: "Add to cellar"
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- tapOn: "City, restaurant, or winery"
+- inputText: "Home"
+- extendedWaitUntil:
+    visible: "Nothing is called this"
+    timeout: 2500
+    optional: true
+- takeScreenshot: place
+- tapOn: "Add wine"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Simulator Red, show details"
+    timeout: 15000
+# Saved with no score, so its details offer one thing first.
+- tapOn: "Simulator Red, show details"
+- extendedWaitUntil:
+    visible: "Rate it"
+    timeout: 15000
+- tapOn: "Rate it"
+- extendedWaitUntil:
+    visible: "Save changes"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Nothing is called this"
+    timeout: 2500
+    optional: true
+- takeScreenshot: rate-it

@@ -1,4 +1,6 @@
+import { isNativeApp } from '../lib/platform'
 import { readStartScreen, logEvidence } from '../lib/screenshotEvidence'
+import { receiveSharedFile } from '../lib/sharedFile'
 import { hasCompletedRankingPreferenceSetup, saveLocalRankingPreference } from '../lib/ranking'
 import { testServer } from '../lib/testServer'
 import { loadWines, SAMPLE_WINES, saveWines } from '../storage'
@@ -45,7 +47,26 @@ async function reopened(mayBeNobody: boolean): Promise<void> {
     : `DECANTI_DATA FAIL check=reopened:${launch}: nobody is signed in on this phone`)
 }
 
+/** scripts/sim-share.sh writes it when no app could hand Decanti a file (#940). */
+const SHARE_FILE = 'screenshot-share.txt'
+
+/**
+ * Stands in for iOS handing over a file: takes the address of a copy already in
+ * the app's Inbox. It skips iOS and Capacitor's own part, so it never shows that
+ * sharing works: only what the app does with a file it was given.
+ */
+async function standInShare(): Promise<void> {
+  if (!isNativeApp()) return
+  const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
+  const file = { path: SHARE_FILE, directory: Directory.Documents }
+  const data = await Filesystem.readFile({ ...file, encoding: Encoding.UTF8 }).then((read) => read.data, () => null)
+  if (typeof data !== 'string') return
+  await Filesystem.deleteFile(file)
+  void receiveSharedFile(data.trim())
+}
+
 export async function prepareStart(): Promise<void> {
+  await standInShare().catch((err) => console.warn('screenshot start: no stand-in share', err))
   const server = testServer()
   const start = await readStartScreen()
   const offline = start === 'welcome-offline'

@@ -41,7 +41,7 @@ const SHORT_MENU = await sharp(MENU).composite([{ input: { create: { width: 1200
 const NO_MENU = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#5a7d4f' } }).jpeg().toBuffer()
 
 /** Runs before the app: the phone's file plugin and its tab bar. */
-function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app, keyboard, noGuestWhenReopened }) {
+function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app, keyboard, noGuestWhenReopened, share }) {
   // Kept when a flow closes the app and opens it again, as a phone does.
   const stored = (name, start) => {
     const held = JSON.parse(sessionStorage.getItem(name)) ?? start
@@ -56,7 +56,7 @@ function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowFo
   const plugin = (name, ...methods) => ({ name, methods: methods.map((method) => ({ name: method, rtype: method === 'addListener' ? 'callback' : 'promise' })) })
   const keyboardHears = {}
   window.Capacitor = {
-    PluginHeaders: [plugin('Filesystem', 'readFile', 'writeFile', 'appendFile'), plugin('Preferences', 'get', 'set', 'remove'), plugin('PushNotifications', 'checkPermissions', 'requestPermissions'), plugin('SplashScreen', 'hide'), plugin('TabBar', 'show', 'hide', 'setTabs', 'addListener', 'removeAllListeners'), ...(store ? [plugin('Purchases', 'setLogLevel', 'configure', 'logIn', 'logOut', 'isAnonymous', 'enableAdServicesAttributionTokenCollection', 'getOfferings', 'getProducts', 'checkTrialOrIntroductoryPriceEligibility', 'getCustomerInfo', 'invalidateCustomerInfoCache', 'getAppUserID', 'purchasePackage', 'restorePurchases')] : []), ...(keyboard === undefined ? [] : [plugin('Keyboard', 'addListener', 'setScroll', 'hide')])],
+    PluginHeaders: [plugin('Filesystem', 'readFile', 'writeFile', 'appendFile', 'stat', 'readdir', 'deleteFile'), plugin('Preferences', 'get', 'set', 'remove'), plugin('PushNotifications', 'checkPermissions', 'requestPermissions'), plugin('SplashScreen', 'hide'), plugin('TabBar', 'show', 'hide', 'setTabs', 'addListener', 'removeAllListeners'), ...(store ? [plugin('Purchases', 'setLogLevel', 'configure', 'logIn', 'logOut', 'isAnonymous', 'enableAdServicesAttributionTokenCollection', 'getOfferings', 'getProducts', 'checkTrialOrIntroductoryPriceEligibility', 'getCustomerInfo', 'invalidateCustomerInfoCache', 'getAppUserID', 'purchasePackage', 'restorePurchases')] : []), ...(keyboard === undefined ? [] : [plugin('Keyboard', 'addListener', 'setScroll', 'hide')]), ...(share ? [plugin('App', 'addListener', 'getLaunchUrl', 'getInfo')] : [])],
     nativePromise: async (name, method, { path, data, key, value } = {}) => {
       if (name === 'PushNotifications') {
         if (method === 'requestPermissions') window.notificationsAsked = (window.notificationsAsked ?? 0) + 1
@@ -64,7 +64,12 @@ function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowFo
       }
       if (name === 'Preferences') return method === 'get' ? { value: kept[key] ?? null } : void (method === 'set' ? (kept[key] = value) : delete kept[key])
       if (name === 'Purchases') throw new Error(`the real store was asked: ${method}`)
+      if (name === 'App') return method === 'getInfo' ? { id: 'com.northline.decanti' } : {}
       if (name !== 'Filesystem') return {}
+      // A shared file's copy, by its address, in base64 as the phone reads it.
+      if (method === 'readdir') return { files: [] }
+      if (method === 'stat') return { size: atob(files[path]).length }
+      if (method === 'deleteFile') return void delete files[path]
       if (method === 'readFile' || method === 'appendFile') if (!(path in files)) throw new Error('File does not exist.')
       if (method === 'readFile') return { data: files[path] }
       files[path] = (method === 'appendFile' ? files[path] : '') + data
@@ -72,6 +77,7 @@ function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowFo
     },
     nativeCallback: (name, method, options, callback) => {
       if (name === 'TabBar') window.tapTab = (id) => callback({ id, tabId: id, tab: { id } })
+      if (name === 'App' && options.eventName === 'appUrlOpen') window.openUrl = (url) => callback({ url })
       if (name === 'Keyboard') (keyboardHears[options.eventName] ??= []).push(callback)
       return Promise.resolve('1')
     },
@@ -154,6 +160,70 @@ function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowFo
       content.append(Object.assign(document.createElement('div'), { className: 'view-loading' }))
     }, 10)
   })
+}
+
+/** Hands the app a file as iOS does: a copy in its Inbox, then the copy's address. */
+const handOver = async (page, file) => {
+  await page.waitForFunction(() => window.openUrl)
+  await page.evaluate(([url, data]) => {
+    window.phoneFiles[url] = data
+    window.openUrl(url)
+  }, [`file:///private/var/app/Documents/Inbox/${file}`, readFileSync(join(ROOT, 'scripts/fixtures/share', file)).toString('base64')])
+}
+/** What share-one.yaml taps, once the file is handed over. */
+const shareOne = async (page, file) => {
+  await handOver(page, file)
+  await page.getByText(/2 wines from /).waitFor()
+  await page.waitForTimeout(2000)
+  const kept = await page.evaluate(() => Object.keys(window.phoneFiles).filter((path) => path.includes('Inbox')))
+  if (kept.length) throw new Error(`the app kept ${kept}`)
+  await press(page.getByRole('button', { name: 'Choose a different file' }))
+  await press(page.getByRole('button', { name: 'Cancel', exact: true }))
+  await page.locator('.import-sheet').waitFor({ state: 'detached' })
+}
+const SHARED = ['shared-csv.csv', 'shared-tsv.tsv', 'shared-xlsx.xlsx', 'shared-zip.zip']
+const shareFiles = (files) => async (page) => {
+  for (const file of files) await shareOne(page, file)
+}
+const shareClosed = async (page) => {
+  for (const file of SHARED) {
+    await reopen(page)
+    await shareOne(page, file)
+  }
+}
+const firstWine = async (page) => {
+  await page.evaluate(() => window.tapTab('scan'))
+  await page.getByText('Type it in').waitFor()
+  await page.waitForTimeout(1500)
+  await picture(page, 'first-wine-add')
+  await press(page.getByText('Type it in'))
+  await page.getByPlaceholder('e.g. Barolo Riserva').click()
+  await page.keyboard.type('Simulator Red')
+  await page.waitForTimeout(1500)
+  await picture(page, 'first-wine-name')
+  await page.getByText('Add wine', { exact: true }).click()
+  await page.getByRole('radio', { name: 'Red', exact: true }).click()
+  await page.getByRole('button', { name: 'Write a note' }).click()
+  await page.getByPlaceholder(/Anything else about this pour/).click()
+  await page.keyboard.type('Good')
+  await page.waitForTimeout(1500)
+  await picture(page, 'first-wine-note')
+  await page.getByText('Add wine', { exact: true }).click()
+  await page.getByRole('button', { name: /^More details/ }).click()
+  await page.getByRole('button', { name: /^Where you drank it/ }).click()
+  await page.getByPlaceholder('City, restaurant, or winery').click()
+  await page.keyboard.type('Home')
+  await page.waitForTimeout(1500)
+  await picture(page, 'first-wine-place')
+  await page.getByText('Add wine', { exact: true }).click()
+  await page.getByRole('button', { name: 'Add to cellar' }).click()
+  await page.getByText('Saved to your cellar').waitFor()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Simulator Red, show details' }).click()
+  await press(page.getByRole('button', { name: 'Rate it' }))
+  await page.getByRole('button', { name: 'Save changes' }).waitFor()
+  await page.waitForTimeout(2000)
+  await picture(page, 'first-wine-rate-it')
 }
 
 /** The flows that talk to the stand-in server. */
@@ -589,6 +659,9 @@ const PHOTO = { flow: 'photo-unreachable', screen: 'welcome', steps: photoUnreac
 const OFFLINE = { flow: 'offline-welcome', screen: 'welcome-offline', steps: offlineWelcome, bottom: 0 }
 const BADGE = { flow: 'offline-badge', screen: 'welcome-offline', steps: offlineBadge, keyboard: 260 }
 const PRO = { flow: 'pro-sheet', screen: 'welcome-offline', steps: proSheet, keyboard: 260, css: LARGEST, store: true }
+const SHARE = { flow: 'share-file', screen: 'cellar', steps: shareFiles(SHARED), share: true }
+const SHARE_CLOSED = { flow: 'share-file-closed', screen: 'cellar', steps: shareClosed, share: true }
+const FIRST_WINE = { flow: 'first-wine-keyboard', steps: firstWine, keyboard: 260 }
 const NO_FRIEND = { flow: 'friend-not-found', screen: 'welcome', steps: friendNotFound, keyboard: 260 }
 const NO_ANSWER = { flow: 'save-no-answer', screen: 'welcome', steps: saveNoAnswer }
 const EXPIRED = { flow: 'expired-guest', screen: 'welcome', steps: expiredGuest }
@@ -653,6 +726,17 @@ const CASES = [
   { flow: 'menu-scan', name: 'the last wine takes no room', steps: scan(MENU), css: '.menu-result:last-child{display:none}', fails: 'menu-read' },
   { flow: 'menu-scan', name: 'the reader does not load', steps: scan(MENU), noReader: true, fails: 'menu-read' },
   { flow: 'menu-scan', name: 'the on-device reader never says it is reading', steps: scan(MENU), silentReader: true, fails: 'basic-scan' },
+  { ...SHARE, name: 'as it is' },
+  { ...SHARE, name: 'one file never comes', steps: shareFiles(SHARED.slice(0, 3)), fails: 'shared-zip:sheet-4' },
+  { ...SHARE, name: 'a file opens the import twice', steps: shareFiles([SHARED[0], ...SHARED]), fails: 'shared-tsv:sheet-2' },
+  { ...SHARE, name: 'the add button is under the tab bar', css: '.import-sheet .rank-reveal-actions{transform:translateY(200px)}', steps: async (page) => { await handOver(page, SHARED[0]); await page.waitForTimeout(3000) }, fails: 'shared-csv:sheet-1', logsFail: true },
+  { ...SHARE_CLOSED, name: 'as it is' },
+  { ...SHARE_CLOSED, name: 'no file comes', steps: async () => {}, fails: 'shared-csv:sheet-1' },
+  { ...FIRST_WINE, name: 'as it is' },
+  { ...FIRST_WINE, name: 'the camera button is under the tab bar', css: '.finder-shutter{transform:translateY(300px)}', fails: 'add-tab-fits', logsFail: true },
+  { ...FIRST_WINE, name: 'no keyboard comes up', keyboard: 0, fails: 'form-keyboard:name' },
+  { ...FIRST_WINE, name: 'something covers the name', css: '.name-field{position:relative}.name-field:focus-within::after{content:"";position:absolute;inset:0;background:#fff}', fails: 'form-keyboard:name', logsFail: true },
+  { ...FIRST_WINE, name: 'the rating is out of view', css: '.form-ratings-quick{position:relative;top:-600px}', fails: 'rate-it', logsFail: true },
   { ...NO_ANSWER, name: 'as it is' },
   { ...NO_ANSWER, name: 'the server never hangs', modes: { hang: 'normal' }, says: /0 tries to save the first wine were left without an answer/ },
   { ...NO_ANSWER, name: 'the form closes too late', slowForm: true, fails: 'saved-here:Simulator-Red', logsFail: true },

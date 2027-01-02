@@ -223,6 +223,23 @@ The first run (build 6b3308fb3bb6ddfaccf4b96e, iOS 16.4, iPhone SE) typed the em
 - `offline-badge` (#800): signed in as `wishes@example.com`, whom the stand-in gives two wines to try, a third is saved offline. "Curator unlocked" has to stand above the message and the pill, then lower once the pill has gone. The toasts last 4.5 seconds, and both places have to be measured in that time: a FAIL that only says `badge-toast:came-down` is missing may be a slow simulator.
 - `pro-sheet` (#416, #390), largest text only: the size is in the check's name. The app scrolls the sheet itself to measure each part, once online and once offline.
 
+### A file shared with the app (`share-file`, `share-file-closed`, `share-not-offered`, iOS)
+
+A flow asks with `# files: <file> ...` (from `scripts/fixtures/share`): the script puts them in the Files app under On My iPhone (the folder of `group.com.apple.FileProvider.LocalStorage`). The flow then opens each file's share menu in Files and taps Decanti (`mobile/flow-parts/`). With `# share: yes` the app may keep no copy afterwards, anywhere in its data:
+
+```
+DECANTI_SHARE_INBOX PASS name=share-file
+```
+
+Every file has two wines that name its type, and the app logs `shared-<type>:sheet-<n>`, where `n` counts the times the import has come up since the app started, so an import that opens twice fails the next check.
+
+**None of this has run on a simulator yet.** Whether Maestro can work Files' share menu is not known. So after the first share flow that fails, the run goes on to learn what it can (`scripts/sim-share.sh`), and the flow stays failed:
+
+- `DECANTI_SHARE_OPENURL PASS|FAIL`: whether `simctl openurl` with the file reaches the app, with no menu. Not expected to: Decanti is only an alternate for these types.
+- `DECANTI_SHARE_STANDIN PASS|FAIL`, per file: a copy in the app's Inbox, and its address handed over by a stand-in for iOS (`screenshot-share.txt`, `src/screenshot/startCellar.ts`). This shows the real file plugin reading and deleting the copy and the import showing it. It never shows that sharing works.
+
+`share-not-offered` opens the share menu of a .txt, a PDF and a photo, and fails if Decanti is in it.
+
 ### Measurements (`DECANTI_LAYOUT`, `DECANTI_NATIVE`, `DECANTI_DATA`)
 
 A picture needs eyes, and Maestro calls covered text visible. So in these builds the app measures its own screens (`src/screenshot/evidenceWatch.ts`, left out of normal builds) and logs the answer, once a screen holds still:
@@ -236,6 +253,10 @@ DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under 
 
 | Checks | Measured |
 | --- | --- |
+| `shared-<type>:sheet-<n>` | A shared file's preview lists exactly its two wines, with the add button clear of the tab bar |
+| `add-tab-fits` | The Add tab as it opens: the camera button and "Type it in" are clear of the tab bar, and it doesn't scroll |
+| `form-keyboard:<name, note or place>` | The field being typed in, in the wine form, is whole above the keyboard and not covered. The save button isn't measured: the app hides it while the keyboard is up |
+| `rate-it` | Editing a wine, with no keyboard: the whole rating is inside the form's visible part |
 | `ranking-open`, `ranking-middle`, `ranking-end`, `ranking-momentum` | The fade is there while choices are below, leaves the first choice clear, and is gone at the last one; it isn't see-through or behind the choices. `ranking-momentum` needs the list to glide at least 20px further than the finger moved, over at least 50 ms, up to the last choice: a run where it never does fails. "Not now" can be tapped |
 | `menu-cards`, `menu-buttons`, `menu-prices`, `menu-last` | A score and a price on four of the five sample wines, whole and over nothing else, and the buttons of each open wine whole and apart; the same once all five wines are open; each price on one line, their ends lined up, and the buttons side by side (375 wide, default text, once the four priced wines are open); the last wine's buttons at the end of the list, once it is open |
 | `menu-saved:<price>` | Neither the open wine, on the page and on the screen, nor anything in it moved by over half a pixel when the button turned to "Saved to try", and that label is whole |
@@ -333,12 +354,19 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=pro-sheet --var FLOW_WAIT=420 --out <scratchpad>/run-18
 ```
 
+```
+# 19. Shared files and a first wine: #940, #1016, #939, #1054. About 16 minutes, an estimate (not run yet).
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="share-file first-wine-keyboard share-file-closed share-not-offered" --var FLOW_WAIT=330 --out <scratchpad>/run-19
+```
+
 The other minutes are estimates: a build has cost about 4 to 5 before its first screen, once 10 on a slow machine (6b2ec916) and once 11 (6b32988e), and a flow about 2 (five flows took 15.1, build 6b2e469dde917bfa14402e50; a 16.2 run 12.5, 6b2e8fa5). These flows are longer. Together they pass a batch's 25 minutes, so ask first or run them in separate batches. To run one slow part alone, name only that flow or screen.
 
 What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`. "Partly" means the rest of the line still needs eyes on the pictures, a phone or an account:
 
 | Flow | Check | Settles | Still open |
 | --- | --- | --- | --- |
+| `share-file`, `share-file-closed`, `share-not-offered` (`SIM_RUNTIME=26.5`; not run yet) | #940 in the simulator | With all three passing: each of the four types opens the import once, with the app running and closed, no copy is left, and a .txt, a PDF and a photo don't offer Decanti | A Pages or Keynote file; Mail and drive apps (a phone); a file while the app is busy |
+| `first-wine-keyboard` (`SIM_RUNTIME=26.5`; not run yet) | #1016, #939 | Partly, for an iPhone SE at the default text size: the Add tab fits on a Pro or ad-free start; name, note and place stay above the keyboard; "Rate it" opens with the rating in view; a wine saves (#1054) | An ad, larger text, a Face ID iPhone, a label scan, whether the form jumps on the way |
 | `menu-taste` | #327 | Partly: the line opens the sliders and a second tap closes them, at the size run | The smooth unfold, and the colour after a tap |
 | `share-sheet`, with the `badge-tiers` and `quiz` screens (largest text) | #406, #414, #419 | All but "look as before at the default size" | That clause stays open until someone compares run 3's pictures with the same sheets drawn in Chromium, at 375x667 and the default size, from commit `bf7cab31`, the last one before #445 changed them. The iPhone's own text drawing will differ a little; look for moved or resized parts. The saved wine is a sample, not a real save. Badge tiers open by themselves, not from a profile |
 | `after-save` | #406 | Nothing more than `share-sheet` does | |

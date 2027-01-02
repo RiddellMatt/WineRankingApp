@@ -1,0 +1,52 @@
+# Files that aren't a wine list don't offer Decanti in their share menu: a .txt, a PDF and a photo (#940).
+# screen: cellar
+# files: shared-txt.txt shared-pdf.pdf shared-photo.jpg
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- runFlow:
+    file: ../flow-parts/files-share-menu.yaml
+    env:
+      FILE: shared-txt
+# The sheet has to be up before Decanti's absence means anything.
+- extendedWaitUntil:
+    visible: "Copy|Save to Files|Reminders|Options.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "(Copy to )?Decanti"
+    timeout: 3000
+    optional: true
+- takeScreenshot: shared-txt
+- assertNotVisible: "(Copy to )?Decanti"
+- runFlow:
+    file: ../flow-parts/files-share-menu.yaml
+    env:
+      FILE: shared-pdf
+# The sheet has to be up before Decanti's absence means anything.
+- extendedWaitUntil:
+    visible: "Copy|Save to Files|Reminders|Options.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "(Copy to )?Decanti"
+    timeout: 3000
+    optional: true
+- takeScreenshot: shared-pdf
+- assertNotVisible: "(Copy to )?Decanti"
+- runFlow:
+    file: ../flow-parts/files-share-menu.yaml
+    env:
+      FILE: shared-photo
+# The sheet has to be up before Decanti's absence means anything.
+- extendedWaitUntil:
+    visible: "Copy|Save to Files|Reminders|Options.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "(Copy to )?Decanti"
+    timeout: 3000
+    optional: true
+- takeScreenshot: shared-photo
+- assertNotVisible: "(Copy to )?Decanti"

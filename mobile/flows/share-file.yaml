@@ -1,0 +1,30 @@
+# A file of each of the four types, shared with Decanti from the Files app while Decanti is running: the
+# import opens once with its two wines, and no copy is left in the app's Inbox (#940).
+# screen: cellar
+# fresh: yes
+# files: shared-csv.csv shared-tsv.tsv shared-xlsx.xlsx shared-zip.zip
+# share: yes
+# needs: shared-csv:sheet-1 shared-tsv:sheet-2 shared-xlsx:sheet-3 shared-zip:sheet-4
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- runFlow:
+    file: ../flow-parts/share-one.yaml
+    env:
+      FILE: shared-csv
+- runFlow:
+    file: ../flow-parts/share-one.yaml
+    env:
+      FILE: shared-tsv
+- runFlow:
+    file: ../flow-parts/share-one.yaml
+    env:
+      FILE: shared-xlsx
+- runFlow:
+    file: ../flow-parts/share-one.yaml
+    env:
+      FILE: shared-zip
