@@ -12,8 +12,8 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#1067](https://github.com/RiddellMatt/WineRankingApp/pull/1067): Reports: a private place to hold reported files as evidence (#828)
 - [ ] [#1142](https://github.com/RiddellMatt/WineRankingApp/pull/1142): Reports are kept for 90 days after an account is deleted (#1138)
+- [ ] [#1172](https://github.com/RiddellMatt/WineRankingApp/pull/1172): npm test: slowest files first, skip unrelated slow tests, print only failures
 
 ### Do now, on your phone
 
