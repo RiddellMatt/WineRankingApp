@@ -1,0 +1,7 @@
+### Private place for reported files: secret, wording, merge and deploy (#828)
+
+Done 2027-01-02: Matt saved the secret and approved the sentence, pull request #1067 merged as `e3f73ef4`, and `hold-evidence` version 1 is live (it answers 401 without the secret).
+
+- [x] **1. Save the function's secret** (2026-12-31, #828). Let your password manager make a password of 40 letters and digits, and keep it there as "Decanti hold-evidence". Then Supabase > Edge Functions > Secrets > add `HOLD_EVIDENCE_SECRET` with that value. Never paste it in chat. Why: without it, or with one under 32 characters, the function refuses every call.
+- [x] **2. Read the new privacy sentence** (2026-12-31, #828), at https://decantiwine.com/privacy.html under "How long we keep it": "If we report content to NCMEC, we keep a copy of it and related account details for 1 year in a restricted store, even if the account or content is deleted." It goes live when the pull request merges (until then it is in the pull request), so say so before the merge if you want other words. Why: it is a public promise.
+- [x] **3. Merge, then deploy** (2026-12-31, #828). Reply "the evidence secret is saved, merge and deploy #1067" in a new chat. Claude brings the pull request up to date with `main`, merges it, deploys `hold-evidence` straight after in the same chat, and reports the version. Why: from the merge on, the privacy policy promises a store that only works once the function is live.
