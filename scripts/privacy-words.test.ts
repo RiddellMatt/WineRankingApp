@@ -54,6 +54,16 @@ test('the privacy manifest and the planned App Privacy answers match', () => {
   }
 })
 
+test('the policy and the delete-account page say the same about a guest account left behind (#1030, #1023)', () => {
+  const words = (path: string) => read(path).replaceAll('’', "'").replace(/\s+/g, ' ')
+  const policy = words('public/privacy.html')
+  assert.match(policy, /That includes a guest account you stop using\./)
+  const promise = "If you bring all of a guest account's wines into another account, we delete the guest account, and any link it shared, 30 days later"
+  const unless = "We keep it if we can't confirm that every wine and photo is still in the other account, if the guest account has Pro or is used again, or if a report or a suspension is involved."
+  assert.ok(policy.includes(`${promise}. ${unless}`))
+  assert.ok(words('public/delete-account.html').split('id="what-stays"')[1]?.includes(`${promise}. ${unless}`))
+})
+
 test('the policy names the usage switch as the app does', () => {
   const label = read('src/components/AccountPanel.tsx').match(/<span>(Share [^<]*usage stats)[^<]*<\/span>/)?.[1]
   assert.ok(label)

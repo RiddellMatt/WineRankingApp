@@ -31,6 +31,12 @@ test('a menu scan leads with menu scans', () => {
   assert.match(paywallCopy('menu_scan').benefits[0], /menu and shelf scans/)
 })
 
+test('the import sheet says unrated wines come in too (#998)', () => {
+  const copy = paywallCopy('history_import')
+  assert.equal(copy.title, 'Bring your whole history')
+  assert.equal(copy.lead, 'Import your wines from Vivino, CellarTracker or a spreadsheet, rated or not.')
+})
+
 test('every source gets a title and no more than four benefits', () => {
   for (const source of [
     'cellar_full', 'cellar_limit_banner', 'wishlist_full', 'wishlist_limit_banner',

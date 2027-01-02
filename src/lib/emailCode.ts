@@ -29,6 +29,9 @@ export interface EmailCode {
   noCode?: true
 }
 
+/** A code was accepted, but not for the guest on this phone (#1081). Its address is taken now, so another code can't help. */
+export const CODE_SAVED_NOTHING = "That code didn't save your account. Your wines are still here. Use a different email to save them."
+
 /** Supabase sends one code a minute. */
 export const CODE_WAIT_SECONDS = 60
 
@@ -62,13 +65,11 @@ export function saveEmailCode(code: EmailCode | null): void {
 const PASSWORD_KEY = `${STORAGE_PREFIX}.choose-password.v1`
 
 /**
- * How far an address got: its sign-up code was sent off, was accepted, or was accepted and the account's
- * password has been replaced. While an address has a note, its password still has to be chosen.
+ * The addresses whose sign-up code was sent off, until their password is set. The server drops any password from
+ * before the code when it accepts it, so these accounts may have none (#1049). One for each address: one
+ * person's never replaces or clears another's on the same phone.
  */
-export type PasswordNote = 'sent' | 'accepted' | 'replaced'
-
-/** One for each address, so one person's never replaces or clears another's on the same phone. */
-export type PasswordNotes = Record<string, PasswordNote>
+export type PasswordNotes = Record<string, true>
 
 /** Kept on this phone after a sign-up code, also after a restart. */
 export function loadPasswordNotes(): PasswordNotes {
@@ -95,12 +96,6 @@ export function savePasswordNotes(notes: PasswordNotes): void {
     // Storage blocked: it holds until the app closes.
   }
 }
-
-/**
- * A password nobody knows, for an account whose own has still to be chosen. Never kept, logged or shown.
- * Within the server's 72 characters, with every kind of character it can be set to ask for.
- */
-export const randomPassword = (): string => `${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))}aA1!`
 
 /** Seconds until another code may be asked for. A clock that was set back never makes it more than a minute. */
 export function secondsToWait(sentAt: number, now = Date.now()): number {

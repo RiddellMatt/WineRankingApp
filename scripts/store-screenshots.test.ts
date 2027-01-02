@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import sharp from 'sharp'
-import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from '../src/config.ts'
+import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT, MENU_SCAN_CONFIG } from '../src/config.ts'
 import { FREE_AI_SCANS } from '../supabase/functions/_shared/scanQuota.ts'
 // @ts-expect-error plain JavaScript, no types
 import { USER_ID } from './harness/backend.mjs'
@@ -47,7 +47,10 @@ test('the store fixture is a free account inside its limits (#514)', () => {
   // The app warns two wines before the limit.
   assert.ok(mine.filter((wine) => wine.status === 'tried').length < FREE_WINE_LIMIT - 2)
   assert.ok(mine.filter((wine) => wine.status === 'wishlist').length < FREE_WISHLIST_LIMIT)
-  assert.ok(SCANS_LEFT > 0 && SCANS_LEFT < FREE_AI_SCANS)
+  const used = Number((routes() as Record<string, () => { headers: Record<string, string> }>)['HEAD /rest/v1/menu_scan_usage']().headers['content-range'].split('/')[1])
+  assert.ok(used > 0 && used < FREE_AI_SCANS)
+  // The wine list scan alone is Pro's, and says what is left of the month.
+  assert.equal(SCANS_LEFT, MENU_SCAN_CONFIG.monthlyLimit - used)
   assert.equal(mine.filter((wine) => wine.name === DETAIL_WINE).length, 1)
   // Fewer than three wines from a region and its stamp would be one the app never gives.
   for (const id of COMPLETED_REGIONS) assert.ok(mine.filter((wine) => wine.status === 'tried' && wine.region.toLowerCase().includes(id)).length >= 3, id)

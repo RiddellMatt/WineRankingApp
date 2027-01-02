@@ -82,11 +82,12 @@ export const check = async () => {
       await form.locator('.wine-form-submit').click()
       await form.waitFor({ state: 'detached' })
 
-      // Its first 10 takes first place, so the share card comes up by itself: close it.
-      const share = page.locator('.share-sheet-panel')
-      await share.waitFor()
-      await share.getByRole('button', { name: 'Cancel' }).click()
-      await share.waitFor({ state: 'detached' })
+      // Its first score shows where it ranks, as for a wine scored while adding (#1118).
+      const reveal = page.locator('.rank-reveal-panel')
+      await reveal.getByText('Your new #1', { exact: true }).waitFor()
+      assert.equal(await page.locator('.share-sheet-panel').count(), 0, where)
+      await reveal.getByRole('button', { name: 'Done' }).click()
+      await reveal.waitFor({ state: 'detached' })
       assert.equal(await port.locator('.rank-badge').innerText(), '1', where)
       assert.match(await port.locator('.wine-side').innerText(), /^10\/10/, where)
       await port.locator('.wine-main').click()
@@ -140,7 +141,7 @@ export const check = async () => {
     await tab(page, 'Stats')
     const splurge = page.locator('.stat-feature', { hasText: 'Biggest splurge' })
     await splurge.waitFor()
-    assert.match(await splurge.innerText(), /Biggest splurge · \$400 bottle$/)
+    assert.match(await splurge.innerText(), /^Biggest splurge\n[^\n]+\n\$400 bottle$/)
     if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/5-stats.png` })
     await noZero(page, 'Stats')
     await splurge.click()

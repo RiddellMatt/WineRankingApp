@@ -111,7 +111,7 @@ test('the account is deleted: the files of the guest whose wines it took go, and
   assert.equal(await one('select count(*)::int from public.wines where user_id = $1', [GUEST]), 2, 'the guest’s wines stay')
   assert.equal(await one('select count(*)::int from auth.users where id = $1', [GUEST]), 1, 'and so does the guest')
   await clean()
-  assert.equal(await moves(), 0, 'nothing left to do: the record goes')
+  assert.equal(await one('select count(*)::int from private.guest_photo_moves'), 0, 'the account and the photos are gone, and so is the record with its ID')
 })
 
 test('a photo or wine removed from the account: its file goes a week after the copying is done, not before', async () => {
@@ -332,8 +332,9 @@ test('changing only a wine’s photos works in a full free cellar and touches no
   await db.query('update public.profiles set is_pro = true where id = $1', [ACCOUNT])
   for (let n = 200; n < 225; n++) await wine(ACCOUNT, n, [])
   await db.query('update public.profiles set is_pro = false where id = $1', [ACCOUNT])
+  // updated_at aside: 20270114_leftover_guests.sql notes every change there.
   const rest = () => one<string>(`select jsonb_build_array(
-    (select jsonb_agg(to_jsonb(w) - 'photo_urls' order by w.id) from public.wines w), (select count(*) from public.notifications),
+    (select jsonb_agg(to_jsonb(w) - 'photo_urls' - 'updated_at' order by w.id) from public.wines w), (select count(*) from public.notifications),
     (select count(*) from public.activity_events), (select jsonb_agg(to_jsonb(p) order by p.id) from public.profiles p))::text`)
   const before = await rest()
   const own = `${HOST}/${file(ACCOUNT, 111, 21)}`

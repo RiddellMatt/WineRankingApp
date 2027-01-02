@@ -124,9 +124,13 @@ export function asNow(read: readonly Wine[], before: readonly Wine[], now: reado
   })
 }
 
-/** How many of a file's wines without a rating wait for Pro with a score, which goes in with them (`takeWaiting`). */
-export function waitingScores(held: readonly HeldWine[], wines: readonly Wine[]): number {
-  return takeWaiting(held, wines).now.filter((wine, i) => isUnrated(wines[i]) && !isUnrated(wine)).length
+/**
+ * A file's wines without a rating that wait for Pro with a score: the wine that goes in for each (`takeWaiting`),
+ * by the id the file's has.
+ */
+export function waitingScores(held: readonly HeldWine[], wines: readonly Wine[]): Map<string, Wine> {
+  const going = takeWaiting(held, wines).now
+  return new Map(wines.flatMap((wine, i) => (isUnrated(wine) && !isUnrated(going[i]) ? [[wine.id, going[i]] as const] : [])))
 }
 
 const yourScores = (count: number) => (count === 1 ? 'your score' : 'your scores')

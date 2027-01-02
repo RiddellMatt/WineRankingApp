@@ -216,7 +216,7 @@ import { loadHeldBackWines, plainWine, saveHeldBackWines, type HeldWine } from '
 import { addedToast, arrivedImports, asNow, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, notAdded, offerList, othersWait, ratedOnto, setApart, splitOffer, stillNew, takeWaiting, waitingScores, type CellarWine, type Rating } from './lib/heldImport'
 import { purchasePending } from './lib/pendingPurchase'
 import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
-import { rankPlacement, type RankPlacement } from './lib/rankReveal'
+import { isFirstScore, rankPlacement, type RankPlacement } from './lib/rankReveal'
 import { discardLocalProgressIfReset } from './lib/progressReset'
 import { setActiveProgressUser } from './lib/progressStorage'
 import { isSupabaseConfigured, tokenHolds } from './lib/supabase'
@@ -3627,15 +3627,17 @@ export default function App() {
       rankingPreference,
     )
     const newTried = !savingWishlist && (!exists || wasWishlist)
-    // A new bottle gets the rank reveal, which offers sharing. An edit that
-    // takes first place still offers the share card straight away.
+    // A new bottle gets the rank reveal, which offers sharing, and so does one
+    // saved without a score and rated later (#1118). Any other edit that takes
+    // first place still offers the share card straight away.
+    const showsRank = newTried || isFirstScore(wines, normalized, rankingPreference)
     const promptShare =
-      !cellarUnknown && !savingWishlist && !newTried && becameTopWine(wines, normalized, rankingPreference)
+      !cellarUnknown && !savingWishlist && !showsRank && becameTopWine(wines, normalized, rankingPreference)
     const shareInput: ShareWineCardInput | null = promptShare
       ? { wine: normalized, score: normalized.rating }
       : null
     if (shareInput) topShareRef.current = shareInput
-    const placement = newTried && !cellarUnknown ? rankPlacement(wines, normalized, rankingPreference) : null
+    const placement = showsRank && !cellarUnknown ? rankPlacement(wines, normalized, rankingPreference) : null
     // Taken before the wait: someone else may be signed in after it.
     const menuScan = menuScanSession(accountId)
     let notSaved: string | undefined

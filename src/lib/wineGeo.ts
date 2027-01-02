@@ -110,7 +110,7 @@ const COUNTRY_ALIASES: readonly (readonly [string, string])[] = [
   ['georgia', 'Georgia'],
 ]
 
-const US_STATE_NAMES: readonly (readonly [string, string])[] = [
+export const US_STATE_NAMES: readonly (readonly [string, string])[] = [
   ['south carolina', 'South Carolina'],
   ['north carolina', 'North Carolina'],
   ['new york', 'New York'],

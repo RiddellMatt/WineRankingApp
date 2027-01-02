@@ -531,10 +531,13 @@ test('a guest’s score isn’t left out for the account’s unrated copy (#939)
 
 test('the wines of a file that wait with a score are counted, so the preview is true about them (#939)', () => {
   const held = picked(scored(), wine('B', { ratingEnjoyment: 0, rating: 0 }))
-  assert.equal(waitingScores(held, [unrated(), wine('B', { ratingEnjoyment: 0 }), wine('C', { ratingEnjoyment: 0 })]), 1)
+  assert.equal(waitingScores(held, [unrated(), wine('B', { ratingEnjoyment: 0 }), wine('C', { ratingEnjoyment: 0 })]).size, 1)
   // One held score counts once, and a wine the file rates isn't counted.
-  assert.equal(waitingScores(held, [unrated(), unrated()]), 1)
-  assert.equal(waitingScores(held, [scored()]), 0)
+  assert.equal(waitingScores(held, [unrated(), unrated()]).size, 1)
+  assert.equal(waitingScores(held, [scored()]).size, 0)
+  // With the wine that goes in for each, whose type the preview goes by (#998).
+  const file = unrated({ type: 'Red' })
+  assert.equal(waitingScores(picked(scored({ type: 'White' })), [file]).get(file.id)?.type, 'White')
 })
 
 test('what this phone changed while the wines to rate were read is kept (#939)', () => {

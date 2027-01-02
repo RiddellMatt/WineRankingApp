@@ -4,34 +4,30 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Now (this cycle): release by 2027-01-31
 
-Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release are the open issues labelled `p0`; steps only Matt can do are in `docs/OWNER_TODO.md` and `docs/LAUNCH_READINESS.md` section (b).
+Updated 2027-01-01 (Friday clean-up). 30 days left. What blocks release is the open `p0` and `p1` issues; steps only Matt can do are in `docs/OWNER_TODO.md` and `docs/LAUNCH_READINESS.md` section (b).
 
-- **Store accounts and submission, #321 (p0, Matt).** The critical path: D-U-N-S requested 2026-12-23 (answer expected in early January), then the Apple and Google organisation accounts. If the Apple account isn't ready on 2027-01-15, the date moves, and iPhone releases without waiting for Android (Matt, 2026-12-24).
-- **Waiting for Matt's decision:**
-  - #615 (p0) Deleting an account asks Apple to revoke Sign in with Apple (PR #649, merged 2026-12-26 on Matt's OK). The three secrets are set and `delete-account` version 11 is live (2026-12-26). On 2026-12-30 an account made with Apple was deleted on an iPhone (build 131) with no Apple warning. Left: confirm that Decanti leaves the iPhone's Sign in with Apple list.
-  - #616 (p0) Ask before the first AI scan sends a photo to Google: merged 2026-12-26 on Matt's OK (PR #639), with Gemini billing on and the key on a paid tier (#597). Phones get it with the next build; one real scan on a phone is left.
-  - **From the night shift of 2026-12-27, eight pull requests waiting.** Order matters for the first two.
-    - #817 (p1) An account can change only the read mark on its own notices (PR #820, `gate:board`, one migration). Apply this migration before #815's, or in the same sitting.
-    - #614 (p1) Limits on friend requests and notices, and safe names in pushes (PR #815, `gate:board`, one migration and a `dispatch-notification-push` deploy). Leftovers: #818, #819, #821 (p2).
-    - #617 (p1) An email to Matt when a report is made, and how to handle one (PR #823, `gate:board`, one migration, a Resend key in Vault, and the decisions in `docs/REPORTS.md`). Leftovers: #826, #827 (p2); #828 (p1, private storage for reported files, needed before launch).
-    - #825 Done 2026-12-30: the Terms, privacy policy and delete-account page cover the report process and the alert email (PR #832, merged on Matt's OK, checked live). Matt published them without a lawyer. Left: one line in the policy about sharing with NCMEC (#1046).
-    - #586 (p1) A wine added online by a paying member the server has missed is kept, not refused (PR #824, `gate:board`, no migration or deploy; not proven on a phone). Leftovers: #829, #830, #831 (p2).
-    - #801 (p2) The account-reset script keeps the badge-tier permission the activity guard needs (PR #839, `gate:board`: a protected script; nothing to apply or deploy, production already matches).
-    - #800 (p2) A badge or journey toast shows above the offline message instead of behind it (PR #842, `gate:board`: at 430x932 and 150% text it briefly covers the "Type it in" label, #847; merge with that as a follow-up, or fix it first). Leftovers: #844, #845, #847.
-    - #802 (p2) The same badge or journey sent twice at the same moment is saved once (PR #846, one migration). Leftover: #848.
-- **Building:** #648 (p1) simulator runs that settle waiting phone checks by measuring (PR #660 merged 2026-12-25 on Matt's OK, also fixing #628; #381, #388, #405, #406 and #640 settled, and #348's iOS half; #519 finished 2026-12-27: a guest's first run and the basic menu scan pass on iOS 16.4, PR #731; the stand-in server's hang, drop, error and short-token modes and the flows `save-no-answer`, `relaunch-unreachable` and `expired-guest` are on `main` (PRs #852 and #857, merged 2026-12-28 on Matt's OK), and all three passed on the iOS 16.4 simulator that day, and a run with the app broken on purpose failed as it should (criterion 8); `friend-not-found` (signed in, keyboard up; PRs #864 and #867) passed there too on its second run, which settles #593's phone check for an iPhone SE at the default text size; next, server-backed screens and test hooks (PR 3), then Android (PR 4)). #610 (p0) a neutral default display name is live on the server (PR #667 merged, migration applied, 2026-12-26); the app half goes out with the next build. #652 and #704 (p1) iOS 16.4 is the minimum version, and older Safari can read the screen-size styles (PR #676 merged 2026-12-26 on Matt's OK); they go out with the next build.
-- **Designs Matt picked on 2026-12-31, ready to build (p1):** #1013 Passport (1C, 2C, 3C, 4C, 5B) and #1014 Cellar (1C, 2B, 3C, 4C, 5C), one pull request each. The picks and patches are on the issues. #1015 to #1018 are still to audit.
-- **Specced, waiting on Matt (p1):** #727 the official store badges on the website; #547 the launch plan. #657 and #581 are closed.
-- **Merged, not finished:**
-  - #593 (p1) Friends share only the profile fields the app needs: done 2026-12-30: both migrations and `find-friend` are live (PR #607).
-  - #537 (p0) Menu scan wine types: all parts merged (PRs #544, #551, #553, #567, #577) and `scan-menu` deployed; a real page of 24 white Burgundies read right on build 131 (2026-12-30). Closed; more real menus stay under #404.
-  - #393 (p1) Launch funnel events: checked on a dev build (PR #394). `checkout_started` and `purchase_completed` arrived from release builds. `signed_up` needs one look on the next build (#750). A real `trial_started` is an accepted risk, not a release blocker (Matt, 2026-12-26): check the first real trial.
-  - #747 (p1) New Supabase API keys: step 1 is merged (PR #777) and all 15 edge functions are live on the new keys since 2026-12-27, with the legacy keys as fallback. Left: the three cron functions' first runs (trial reminders daily, upload cleanup daily, dinner nudges 2027-01-01), then Matt puts the publishable key in Codemagic (`docs/OWNER_TODO.md`), a build, and the legacy keys go off once the logs are clean for 3 days.
-  - #570 (p2) The launch-crash check needs one more simulator run, not before 2027-01-01 (Matt, 2026-12-25).
-  - #514 (p1) Store screenshots: the set of 16 is merged (PR #529). Left: a rebuild on the release commit in the agreed order (cellar, menu scan, wine, passport, friends), Matt's comparison with his iPhone, and the upload. The rest of the art-director audit (#479: items 7, 11, 15, 12) comes after release.
-- **Native checks:** 89 are waiting, the oldest from 2026-12-19, and no store build goes out until they are done or Matt accepts what is left. #648 is the plan for them.
-- **Other `p0`, waiting on Matt since 2026-12-18:** #235 pending launch tasks, #231 the importer against real Vivino and CellarTracker exports.
-- **Other `p1`, in review:** #619 and #621, each waiting on a check at release time.
+- **Store accounts and submission, #321 (p0, Matt).** The critical path. The D-U-N-S number arrived 2026-12-31. Next: ask Apple to convert the account to the company, then open the Google Play account. If the Apple account isn't ready on 2027-01-15, the date moves, and iPhone releases without waiting for Android (Matt, 2026-12-24).
+- **TestFlight build 132** (2027-01-01, `cfd4a460`) has the six redesigned screens, the 6-digit email code and the import fixes. Matt's look at the new screens is on his to-do list. Merged after it, so waiting for the next build: #1049, #1118, #998 Part A and the bookmark on "Save to try".
+- **Approved by Matt 2027-01-01, still open:**
+  - #1030 and #1023 A leftover guest account is deleted 30 days after its wines moved (PR #1079; migration live). Left: the merge and two function deploys. It starts as a dry run, and the migration of #1095 (p1, `20270116`) is applied before deletion is turned on.
+  - #998 Part B The Pro sheet says unrated wines come in too (PR #1124). Left: the merge. Leftover: #1125.
+- **Waiting on Matt:** #828 (p1) a private place for reported files (PR #1067; migration live). He saves its secret and approves the privacy sentence in a new chat; then merge, deploy and a test with harmless files. Needed before launch.
+- **Next to build:**
+  - #1116 (p0) Stats charts that need no key: version D approved 2027-01-01.
+  - #1081 (p1) Email code for a guest, before "Confirm email" goes on. Then #931: two email templates and the switch, at least a week before the App Store submission.
+  - #1082 (p1) and #1095 (p1) Guest clean-up, before release.
+  - #1111 (p2) A wine imported offline can be lost when the free cellar fills up elsewhere: the night shift asked for it before the submission.
+  - #940 (p1) Open an import file straight from Mail, Drive or OneDrive: specced, and no longer blocked by #946.
+- **Left for release time:**
+  - #747 (p0) Supabase's old keys: build 131 onward uses the new one. Switch the old ones off, with Matt's OK, once no phone runs an older build and the logs are clean for 3 days.
+  - #514 (p1) Store pictures: all 16 rebuild from the new screens (PR #1123). Left: a rebuild on the release commit and the upload, each with Matt's OK.
+  - #619 and #621 (p1) Two counts to read again right before the submission.
+  - #926 (p1) The privacy line in the App Store text. The website half is live.
+  - #727 (p1) Store badges on the website: waits for the company's store accounts.
+- **Launch plan, #547 (p1, Product):** follow it, with the date check on 2027-01-15. The captions are approved; Matt posts the first on 2027-01-12 (#924).
+- **Launch events, #393 (p1):** `signed_up`, paywall, checkout and purchase all arrive from build 131. Left: the first real trial, checked after release (accepted by Matt).
+- **Native checks:** 128 are waiting, the oldest from 2026-12-19, up from 70 a week ago. No store build goes out until they are done or Matt accepts what is left. #648 (p1) is the plan: the simulator flows have passed on iOS 16.4; left are offline runs on the Android emulator, then one phone session.
+- **Flaky checks, #556 (p2):** they still turn full harness runs red on unrelated changes. `plan-seven-day-limit` has now timed out four times on GitHub.
 
 ## Next: the first 90 days after release (toward 500 new users)
 
@@ -43,9 +39,8 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
   - Paid ads: none for the first 4 to 6 weeks. Then Apple search ads only, $500 to $750 for a sample, hard cap $2,000; stop if an install costs over $7 after $300 or there are fewer than 5 trials after $750; continue only while a trial costs $20 or less. Install-source tracking is merged (#538) but must pass its phone check first. Every spend still needs Matt's approval of that campaign.
   - The free plan's 20-wine cap stays, for the TestFlight group too, until data says whether to raise it (Matt, 2026-12-23).
   - Not before real users have tried what exists: new ranking mechanics, more badges, a festival booth.
-- #459 Apple and Google errors on that sheet don't show on a phone (p2).
 - Large-text and offline leftovers: #438 guide card, #444 Pro sheet, #446 share sheet and import sheet (p2). #448 Edit profile: saving your name offline says "Not signed in" (p2).
-- #432 Same-wine matching: remaining false matches (producers with overlapping names) and missed wines (p2). #433 Scan results are lost after adding a wine; unclear add form and reasons (p2). #423 The friends line can name a different bottle (p2).
+- #432 Same-wine matching: remaining false matches (producers with overlapping names) and missed wines (p2). #433 Scan results are lost after adding a wine; unclear add form and reasons (p2).
 - #460 Menu result cards: lists priced "48 €" mix two layouts on an iPhone SE (p2). #413 Android keyboard and the offline pill (p2). #419 Rank reveal: headline spacing, ties and long names (p2; points 1 and 2 shipped in PR #445).
 - Growth plan in `docs/LAUNCH_READINESS.md` ("Growth: five changes for the first 90 days").
 
@@ -55,6 +50,15 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 ## Shipped
 
+- 2027-01-01 (week in brief): what merged since 2026-12-25 and has no entry of its own below.
+  - **New screens, from Matt's picks:** Passport (#1013, PR #1057), Cellar (#1014, PR #1062), Add a wine (#1016, PR #1068), wine details (#1015, PR #1080), Social (#1018, PR #1101), scan results (#1017, PR #1102), and the homepage shows the real app (#991, PR #1003).
+  - **First sessions:** a first score shows its rank, not a share sheet (#1118, PR #1122). With no free scans left, the card has a way on (#775, PR #805) and Shelf opens the Pro sheet before the camera (#1070, PR #1089). Scan results survive a tab switch (#695, PR #774).
+  - **Import:** real CellarTracker files (#231, PRs #743 and #746), wines without a rating (PR #989), critics' scores never taken as the person's own (#996, PR #1032), which wines are saved as Red (#998 Part A, PR #1087), and a waiting wine keeps its photo (#1026, PR #1109).
+  - **Nothing lost:** removed wines stay removed (#658, PR #675), restored backups (PR #787), cellars of any size (#900, PR #911), guest wines on a nearly full account (#897, PR #912), and a late paid answer (#908, PR #925).
+  - **Accounts:** Apple sign-in is revoked on deletion (#615, PR #649), deletion wording and edge cases (#589, #662, #709, #768), a neutral default name (#610, PR #667), 8-character passwords (PR #933), and the password step of the email code (#1049, PR #1078).
+  - **Friends and reports:** limits on requests and notices (#614, PR #815), an email alert for reports (#617, PR #823), reactions send a notice (#622, PR #693), blocks take effect at once (PRs #749 and #760), and only the needed profile fields are shared (#593, PR #607).
+  - **Privacy and platform:** a question before the first AI scan (#616, PR #639), the policy covers reports and NCMEC (#825, #1046), iOS 16.4 is the minimum (#652, PR #676), the website is on Cloudflare (PR #736), and packages are updated (#1048, PR #1054).
+  - **Checks:** the harness runs on GitHub on request (PR #906) and four at a time (PR #808); simulator flows cover a server that hangs, drops or can't be reached (#648).
 - 2026-12-31: #931 an email sign-up can be confirmed with a 6-digit code (PR #1037, merged on Matt's OK; QA pass, UX done). "Confirm email" is still off: #1049 comes first, then a build on testers' phones, then Matt switches it on, at least a week before the App Store submission. The app half ships with the next build.
 - 2026-12-30: #947 photos of wines brought from a guest account are copied into the account that has them (PR #1020, merged on Matt's OK; QA pass). The migration is applied, and `delete-account` 15 and `clean-scan-uploads` 8 are live, checked with two throwaway guests. The app half ships with the next build and is not checked on a phone yet (queued with the native checks). Leftovers: #1023, #1029, #1030.
 - 2026-12-30: #957 and #1000 a free AI scan the app couldn't show no longer counts (PR #990, merged on Matt's OK; QA pass, UX fixes done). The migration is applied and `scan-menu` 55 and `scan-label` 54 are live, each checked with one real scan. The app half ships with the next build. Giving a free scan back is not checked live. Leftovers: #1008, #1010, #1011, #1012.

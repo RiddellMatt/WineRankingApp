@@ -7,6 +7,6 @@
   4. Menu scan: the waiting screen is solid, with no tab bar or ad showing. Then tap a few wines: each opens in place and the list doesn't jump.
   5. Social: tap "…" on the last post above the tab bar. The whole menu shows.
   6. Passport: the stamps show flags, and a swipe from the left edge goes back to Profile.
-  7. Stats: see [its own item](#the-new-stats-screen-on-your-iphone-994).
+  7. Stats: skip it in this build. It is being replaced, and [its own item](#the-new-stats-screen-on-your-iphone-994) says what to look at in the next one.
 
   Tell Claude what looks wrong; a screenshot helps. Why: they were checked in a browser at both iPhone sizes, never on a real phone.
