@@ -105,6 +105,8 @@ async function open() {
   const root = createRoot(Object.assign(new EventTarget(), { nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: page }) as never)
   root.render(createElement(context.AuthProvider, null, createElement(Probe)))
   await later()
+  // A busy machine takes longer than that to load the account, and a test that starts sooner signs in with nobody there.
+  for (let waits = 0; auth!.loading && waits < 250; waits++) await later(20)
   return { get auth() { return auth! }, close: () => root.unmount() }
 }
 const GUEST = { id: 'guest-1', aud: 'authenticated', email: '', is_anonymous: true, app_metadata: {}, user_metadata: {}, identities: [], created_at: '' }
