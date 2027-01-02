@@ -18,8 +18,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#1141](https://github.com/RiddellMatt/WineRankingApp/pull/1141): Share a wine list to Decanti from Mail, drive apps and Files (iPhone)
 - [ ] [#1142](https://github.com/RiddellMatt/WineRankingApp/pull/1142): Reports are kept for 90 days after an account is deleted (#1138)
 - [ ] [#1158](https://github.com/RiddellMatt/WineRankingApp/pull/1158): Simulator flows for a shared file and a first wine, and what their run settled (#648, #940)
-- [ ] [#1162](https://github.com/RiddellMatt/WineRankingApp/pull/1162): Know which country a wine comes from: US states, Lebanon and many more regions (#1050)
-- [ ] [#1163](https://github.com/RiddellMatt/WineRankingApp/pull/1163): A failed scan says when it was our side, and never offers a Try again that is a basic scan (#1011, #1008)
 
 ### Do now, on your phone
 
