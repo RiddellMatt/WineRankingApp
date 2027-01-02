@@ -23,10 +23,15 @@ const SQL = readFileSync(`${DIR}/${MIGRATION}`, 'utf8')
 /** #1095: the same rules, but for which wine of the account counts as the guest's. */
 const SAME_VALUES = '20270116_leftover_guest_same_values.sql'
 const SAME_SQL = readFileSync(`${DIR}/${SAME_VALUES}`, 'utf8')
-const keptFunction = (sql: string) => {
-  const start = sql.indexOf('create or replace function private.leftover_guest_kept')
+/** #1082: the photo clean-up, which also leaves a move alone while a report concerns it. */
+const FOR_REPORTS = '20270117_guest_photos_kept_for_reports.sql'
+const REPORTS_SQL = readFileSync(`${DIR}/${FOR_REPORTS}`, 'utf8')
+const functionIn = (sql: string, name: string) => {
+  const start = sql.indexOf(`create or replace function ${name}`)
   return sql.slice(start, sql.indexOf('\n$$;', start) + 4)
 }
+const keptFunction = (sql: string) => functionIn(sql, 'private.leftover_guest_kept')
+const cleanupFunction = (sql: string) => functionIn(sql, 'public.guest_photo_cleanup')
 const GUEST = id(1)
 const ACCOUNT = id(2)
 const STRANGER = id(3)
@@ -352,8 +357,7 @@ const KEEPS: Keep[] = [
 ]
 
 /** The rules with one of them taken out. `part` may stand once only, or the wrong one could go. */
-async function without(cuts: [string, string] | [string, string][], check: () => Promise<void>) {
-  const body = keptFunction(SAME_SQL)
+async function without(cuts: [string, string] | [string, string][], check: () => Promise<void>, body = keptFunction(SAME_SQL)) {
   let less = body
   for (const [part, instead] of (typeof cuts[0] === 'string' ? [cuts] : cuts) as [string, string][]) {
     assert.equal(less.split(part).length, 2, `stands once: ${part}`)
@@ -835,6 +839,106 @@ for (const [who, banned] of [['the guest', GUEST], ['the account that took the w
   })
 }
 
+/**
+ * #1082: a report concerns a move in four ways. Each has the part of the clean-up's
+ * rule that holds it, with what stands there without it.
+ */
+const report = (reporter: string, target: string, wineId: string | null = null) =>
+  db.query(`insert into public.user_reports (reporter_id, target_user_id, wine_id, reason) values ($1, $2, $3, 'other')`, [reporter, target, wineId])
+const REPORTS: [name: string, rule: [string, string], happens: () => Promise<unknown>][] = [
+  ['is about the guest', cut('r.target_user_id in (m.guest_id, m.account_id)', 'r.target_user_id = m.account_id'), () => report(STRANGER, GUEST)],
+  ['is about the account that took the wines', cut('r.target_user_id in (m.guest_id, m.account_id)', 'r.target_user_id = m.guest_id'), () => report(STRANGER, ACCOUNT)],
+  ['is by the guest', cut(' or r.reporter_id = m.guest_id', ''), () => report(GUEST, STRANGER)],
+  ['names one of the guest’s wines', cut('          or r.wine_id in (select w.id from public.wines w where w.user_id = m.guest_id)\n', ''), () => report(STRANGER, GUEST_2, id(11))],
+]
+const record = () => one<string>('select jsonb_agg(to_jsonb(m) order by m.id)::text from private.guest_photo_moves m')
+const cleanFor = (account: string) => cleanGuestPhotos(admin as never, 5, account)
+for (const [name, part, happens] of REPORTS) {
+  test(`photos and the record of the move are kept while a report ${name}`, async () => {
+    const set = async () => {
+      await moved(10)
+      await person(GUEST_2, true)
+      await happens()
+    }
+    await set()
+    const [all, move] = [await files(), await record()]
+    for (const run of [clean, () => cleanFor(ACCOUNT)]) {
+      assert.deepEqual(await run(), { removed: 0, kept: 0, errors: [] })
+      assert.deepEqual(await files(), all)
+      assert.equal(await record(), move, 'not even looked at')
+    }
+    // Only this part of the rule kept them.
+    await without(part, async () => assert.equal((await clean()).removed, 1), cleanupFunction(REPORTS_SQL))
+    // Once there is no such report, as before.
+    await set()
+    await clean()
+    await db.exec('delete from public.user_reports')
+    assert.deepEqual(await clean(), { removed: 1, kept: 0, errors: [] })
+    assert.deepEqual(await files(), all.filter((path) => path !== `wine-photos/${P1}`))
+    assert.equal(await one('select count(*)::int from private.guest_photo_moves'), 1)
+  })
+}
+
+test('a report that doesn’t concern the move changes nothing, for the daily job and for delete-account', async () => {
+  for (const run of [clean, () => cleanFor(ACCOUNT)]) {
+    await moved(10)
+    await person(GUEST_2, true)
+    await wine(STRANGER, 71)
+    await report(STRANGER, GUEST_2, id(71))
+    // By the account that took the wines, about someone else: leftover_guest_kept doesn't count it either.
+    await report(ACCOUNT, STRANGER, id(71))
+    assert.deepEqual(await run(), { removed: 1, kept: 0, errors: [] })
+  }
+})
+
+test('after the account is deleted, a report about the guest still keeps the photos and the record', async () => {
+  await moved(10)
+  await report(STRANGER, GUEST)
+  await db.query('delete from auth.users where id = $1', [ACCOUNT])
+  const [all, move] = [await files(), await record()]
+  for (const run of [() => cleanFor(ACCOUNT), clean]) assert.equal((await run()).removed, 0)
+  assert.deepEqual(await files(), all)
+  assert.equal(await record(), move)
+  await db.exec('delete from public.user_reports')
+  assert.equal((await cleanFor(ACCOUNT)).removed, 1)
+})
+
+test('60 kept moves, first in line, take no place in the batch of 50', async () => {
+  await moved(10)
+  for (let n = 300; n < 360; n++) {
+    await second(n, 10)
+    await stored(file(id(n), 1000 + n, n))
+    await report(STRANGER, id(n))
+  }
+  await db.query(`update private.guest_photo_moves set checked_at = now() where guest_id = $1`, [GUEST])
+  const answer = await admin.rpc('guest_photo_cleanup', { for_account: null, max_files: 100 })
+  assert.deepEqual(answer, { data: { files: [P1], moves: 1, kept: 0 }, error: null })
+})
+
+test('the photo clean-up and the guest clean-up agree on which reports count', async () => {
+  const people = [GUEST, ACCOUNT, STRANGER, GUEST_2]
+  const wines = [null, id(11), id(111), id(71)]
+  await moved()
+  await person(GUEST_2, true)
+  await wine(STRANGER, 71)
+  let concerned = 0
+  for (const reporter of people) {
+    for (const target of people.filter((who) => who !== reporter)) {
+      for (const wineId of wines) {
+        await db.exec('delete from public.user_reports; update private.guest_photo_moves set checked_at = null')
+        await report(reporter, target, wineId)
+        const why = await one<string | null>('select private.leftover_guest_kept(m) from private.guest_photo_moves m')
+        const { data } = await admin.rpc('guest_photo_cleanup', { for_account: null, max_files: 100 })
+        const keeps = (data as { files: string[] }).files.length === 0
+        assert.ok(why === null || why === 'reported', String(why))
+        assert.equal(keeps, why === 'reported', `by ${reporter}, about ${target}, wine ${wineId}`)
+        if (keeps) concerned++
+      }
+    }
+  }
+  assert.ok(concerned > 0 && concerned < 48, 'some do and some don’t')
+})
+
 test('the app can’t set or backdate when a wine was added, and every change of one is noted', async () => {
   await moved()
   const times = () => one<string>(`select concat_ws(' ', (created_at > now() - interval '1 minute')::text, (updated_at > now() - interval '1 minute')::text) from public.wines where id = $1`, [id(70)])
@@ -947,4 +1051,41 @@ test('the migration of #1095: its check as it stands, running it twice, and the 
   assert.deepEqual(await counts(), { due: 1 })
   await db.query('update public.wines set price = 40 where id = $1', [id(112)])
   assert.deepEqual(await counts(), { wine_missing: 1 })
+})
+
+test('the migration of #1082: its check as it stands, running it twice, and the undo', async () => {
+  const check = /\/\*\n([\s\S]*?)\*\//.exec(REPORTS_SQL)![1]
+  const fresh = await PGlite.create()
+  for (const { name, sql } of schemaFiles(FOR_REPORTS)) if (name !== FOR_REPORTS) await fresh.exec(sql)
+  const state = async () => {
+    await fresh.exec('begin read only')
+    const { rows } = await fresh.query(check)
+    await fresh.exec('commit')
+    return rows[0]
+  }
+  const rules = async () => (await fresh.query<{ kind: string; name: string }>(RULES_SQL)).rows
+  const rulesBefore = await rules()
+  const old = { functions: 1, keeps_reported: false, keeps_banned: true, keeps_record: true, open_to_app_users: 0, open_to_server: 1, without_empty_path: 0, reported_moves: 0 }
+  assert.deepEqual(await state(), old)
+  await fresh.exec(REPORTS_SQL)
+  assert.deepEqual(await state(), { ...old, keeps_reported: true })
+  const applied = await rules()
+  const changed = applied.filter((rule, n) => JSON.stringify(rule) !== JSON.stringify(rulesBefore[n]))
+  assert.equal(applied.length, rulesBefore.length)
+  assert.deepEqual(changed.map(({ kind, name }) => `${kind} ${name}`), ['function guest_photo_cleanup(uuid,integer)'])
+  await fresh.exec(REPORTS_SQL)
+  assert.deepEqual(await rules(), applied)
+  await fresh.exec(cleanupFunction(SQL))
+  assert.deepEqual(await state(), old)
+  assert.deepEqual(await rules(), rulesBefore)
+  await fresh.close()
+  // The one condition is all that differs from the version before.
+  const condition = /      -- Nor while a report[\s\S]*?\n      \)\n/.exec(REPORTS_SQL)![0]
+  assert.equal(cleanupFunction(REPORTS_SQL).replace(condition, ''), cleanupFunction(SQL))
+  // With a move to look at.
+  await moved()
+  const reported = async () => (await db.query<{ reported_moves: number }>(check)).rows[0].reported_moves
+  assert.equal(await reported(), 0)
+  await report(STRANGER, GUEST)
+  assert.equal(await reported(), 1)
 })
