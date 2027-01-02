@@ -18,11 +18,11 @@ import {
   accountAnswers,
   cancelledBy,
   endSession,
-  fromBeforeSave,
   getSavedAccount,
   getSupabase,
   hasSavedSession,
   heardFromServer,
+  isReplaced,
   isSupabaseConfigured,
   renewalFailed,
   renewOnceMore,
@@ -348,8 +348,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** A session to use. One that was already here when the account went away says nothing new, unless `confirmed`. */
   function open(next: Session, confirmed = false) {
-    // The launch's renewal can end after the code that saved this guest's account.
-    if (fromBeforeSave(next)) return
+    // A renewal can end after the code that saved this guest's account, or another account's sign-in.
+    if (isReplaced(next)) return
     now.current.user = next.user
     dropCodeOfOthers(next.user)
     if (next.user.email && isPending(next.user) && passwordIsSettled(next)) keepNote(next.user.email, false)
@@ -537,7 +537,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // A refresh that finished during a sign-out must not open the app again.
       if (cancelled || wasSignedOut(next)) return
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
-      if (event === 'SIGNED_OUT') setPasswordRecovery(false)
       if (next) {
         open(next)
         setOfflineMode(false)
@@ -550,11 +549,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         void settle()
         return
       }
-      // Not the person's own sign-out: that one has already closed the account.
-      const user = now.current.user
-      const gone = user ? { id: user.id, guest: Boolean(user.is_anonymous), email: user.email } : now.current.launched
-      if (gone?.id) accountDied({ ...gone, id: gone.id })
-      setLoading(false)
+      // With a login still saved, this is the end of an older one, heard late (#1161).
+      void hasSavedSession().catch(() => false).then((saved) => {
+        if (cancelled || saved) return
+        setPasswordRecovery(false)
+        // Not the person's own sign-out: that one has already closed the account.
+        const user = now.current.user
+        const gone = user ? { id: user.id, guest: Boolean(user.is_anonymous), email: user.email } : now.current.launched
+        if (gone?.id) accountDied({ ...gone, id: gone.id })
+        setLoading(false)
+      })
     })
 
     return () => {
