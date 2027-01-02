@@ -1,1 +1,1 @@
-- [ ] iOS and Android · #1054 · the first build made after the package update finishes (`npm ci`, the mobile web build, `npx cap sync`), and the app opens and saves a wine · if wrong: the build stops, or the app opens to a blank screen · added 2026-12-31. No run of its own
+- [ ] Android · #1054 · the first build made after the package update finishes (`npm ci`, the mobile web build, `npx cap sync`), and the app opens and saves a wine · if wrong: the build stops, or the app opens to a blank screen · added 2026-12-31. No run of its own

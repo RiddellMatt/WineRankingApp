@@ -61,6 +61,7 @@
 #   # resize: <text size>         once the taps are done, change the text size with the app open
 #   # needs resized: <check> ...  the same, measured again at that size
 #   # photo: <file>               a picture from scripts/fixtures, put in the photo library first
+#   # files: <file> ..., # share: yes   files put in the Files app, and shared with the app (sim-share.sh)
 #   # relaunches: <n>             the flow itself restarts the app exactly n times
 #   # server: yes                 an app of its own that talks to the stand-in server
 #                                 (scripts/harness/standIn.mjs). Before anything else, the run
@@ -94,6 +95,7 @@ PHOTO_WAIT="${PHOTO_WAIT:-90}"
 REACH_WAIT="${REACH_WAIT:-40}"
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 . "$SCRIPTS/sim-options.sh"
+. "$SCRIPTS/sim-share.sh"
 OUT="${CM_BUILD_DIR:-$PWD}/screenshots"
 OCR_LOG="$OUT/ocr-check.log"
 mkdir -p "$OUT"
@@ -567,7 +569,7 @@ quiet_keyboard() {
 # One Maestro flow, $1, at text size $2. Ends in one DECANTI_FLOW line.
 STUCK=0
 run_flow() {
-  local flow="$1" size="$2" file="$FLOWS_DIR/$1.yaml" screen label dir log code=0 verdict=FAIL png resize relaunches photo server="" app="$APP_PATH" before early=""
+  local flow="$1" size="$2" file="$FLOWS_DIR/$1.yaml" screen label dir log code=0 verdict=FAIL png resize relaunches photo files share server="" app="$APP_PATH" before early=""
   label="$NAME$(size_suffix "$size")-flow-$flow"
   dir="$PWD/build/flows/$label"
   log="$OUT/$label.log"
@@ -575,6 +577,8 @@ run_flow() {
   resize=$(flow_header resize "$file")
   relaunches=$(flow_header relaunches "$file")
   photo=$(flow_header photo "$file")
+  files=$(flow_header files "$file")
+  share=$(flow_header share "$file")
   if [[ " $SERVER_FLOWS " == *" $flow "* ]]; then server=yes app="$SERVER_APP"; fi
   PROBLEM=""
   echo "== Flow $flow, text size $size, on $NAME"
@@ -588,6 +592,8 @@ run_flow() {
     elif [ -n "$server" ] && ! start_server "$label"; then
       :  # PROBLEM says why
     elif [ -n "$photo" ] && ! add_photo "$photo"; then
+      :  # PROBLEM says why
+    elif [ -n "$files" ] && ! add_files $files; then
       :  # PROBLEM says why
     elif ! open_app "$screen"; then
       PROBLEM="the app didn't launch"
@@ -636,6 +642,7 @@ run_flow() {
         still_running "$label" "while Maestro ran the flow" || verdict=FAIL
       fi
       measured "$(flow_header needs "$file")" || verdict=FAIL
+      [ -z "$share" ] || no_copies "$flow" || verdict=FAIL
       if [ -n "$server" ]; then
         server_check "$flow" "${SERVER_WAIT:-10}" || verdict=FAIL
         [ -z "$early" ] || { verdict=FAIL PROBLEM="${PROBLEM:+$PROBLEM; }$early"; }
@@ -649,6 +656,11 @@ run_flow() {
     xcrun simctl io "$UDID" screenshot "$OUT/$label.png" || true
     keep_console "$label"
     stop_server
+    if [ -n "$share" ] && [ "$verdict" = FAIL ]; then
+      local why="$PROBLEM"
+      share_fallback "$flow" "$files"
+      PROBLEM="$why"
+    fi
   fi
   [ -n "$PROBLEM" ] && echo "$NAME: flow $flow at text size $size: $PROBLEM." >&2
   echo "DECANTI_FLOW $verdict name=$flow size=$size device=$NAME" | tee -a "$FLOW_LOG"

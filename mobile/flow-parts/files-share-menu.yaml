@@ -1,0 +1,29 @@
+# The share menu of the file FILE under On My iPhone, in the Files app. Files is started afresh each time.
+appId: com.apple.DocumentsApp
+---
+- launchApp:
+    appId: com.apple.DocumentsApp
+    stopApp: true
+    permissions: {}
+# A Files app that has never run may say what is new first.
+- tapOn:
+    text: "Continue"
+    optional: true
+- runFlow:
+    when:
+      notVisible: "${FILE}.*"
+    commands:
+      - tapOn:
+          text: "Browse"
+          optional: true
+      - tapOn:
+          text: "On My iPhone"
+          optional: true
+- extendedWaitUntil:
+    visible: "${FILE}.*"
+    timeout: 20000
+- longPressOn: "${FILE}.*"
+- extendedWaitUntil:
+    visible: "Share.*"
+    timeout: 10000
+- tapOn: "Share.*"
