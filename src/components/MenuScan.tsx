@@ -48,6 +48,7 @@ import {
   offlineFailure,
   scanRequestFailure,
   shelfNeedsProFailure,
+  shelfUnavailableFailure,
 } from '../lib/scanFailure'
 import { SHELF_NEEDS_PRO_LINE } from '../lib/viewfinderCopy'
 import { reportScanError } from '../lib/scanErrorReport'
@@ -398,16 +399,7 @@ export function MenuScan({
       if (scanError?.code === 'not_configured' && online) {
         track({ name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed', props: { reason: 'not_configured' } })
         if (mode === 'shelf') {
-          setState({
-            phase: 'failed',
-            failure: limitFailure(
-              "Shelf scan isn't available",
-              "Try again later, or scan one bottle's label instead.",
-              'not_configured',
-            ),
-            mode,
-            viaAi: true,
-          })
+          setState({ phase: 'failed', failure: shelfUnavailableFailure(), mode, viaAi: true })
           return
         }
         await runBasicScan(file)
@@ -417,7 +409,7 @@ export function MenuScan({
       const proNow = proRef.current
       const failure = scanRequestFailure(
         mode,
-        scanError ? { message: scanError.message, code: scanError.code } : null,
+        scanError,
         online,
         proNow,
       )
@@ -461,7 +453,8 @@ export function MenuScan({
     return !controller.signal.aborted
   }
 
-  async function handleFile(file: File, mode: MenuScanMode, link = false) {
+  /** `retry`: from "Try again", which never becomes a basic scan by itself (#1008). */
+  async function handleFile(file: File, mode: MenuScanMode, link = false, retry = false) {
     // Trying a photo again doesn't go through `pickPhoto`, and the wait names what is being read.
     session.setSource(mode)
     const append =
@@ -497,6 +490,9 @@ export function MenuScan({
           viaAi: false,
         })
         if (signedIn) onUpgrade('shelf_scan')
+      } else if (retry && signedIn && cloudConfigured) {
+        // The last free scan went since the card was shown: it says so, and offers the basic scan by its name.
+        setState({ phase: 'failed', failure: scanRequestFailure(mode, { message: '', code: 'pro_required' }, true), mode, retry: file, viaAi: true })
       } else {
         await runBasicScan(file)
       }
@@ -715,7 +711,7 @@ export function MenuScan({
                   state.retry
                     ? () => {
                         const file = state.retry!
-                        void handleFile(file, state.mode, state.link)
+                        void handleFile(file, state.mode, state.link, true)
                       }
                     : undefined
                 }

@@ -30,7 +30,7 @@ test('a photo with no wines says so and offers another photo', () => {
 
 test('offline failures say so and suggest trying again when connected', () => {
   for (const mode of ['menu', 'shelf']) {
-    const failure = f.scanRequestFailure(mode, { message: 'boom', code: 'upstream_error' }, false)
+    const failure = f.scanRequestFailure(mode, { message: 'x', code: 'network_error' }, false)
     assert.equal(failure.title, "You're offline")
     assert.match(failure.detail, /once you're connected/)
     assert.equal(failure.anotherPhoto, true)
@@ -55,7 +55,9 @@ test('server failures say what went wrong in plain words, with a next step', () 
   const upstream = f.scanRequestFailure('menu', { message: 'Gemini 503 upstream', code: 'upstream_error' }, true)
   assert.equal(upstream.title, "The scan didn't go through")
   assert.doesNotMatch(upstream.detail, DEV_WORDS)
-  assert.equal(upstream.anotherPhoto, true)
+  // Ours, so neither the words nor a button point at the photo (#1011).
+  assert.equal(upstream.detail, 'Something went wrong on our side. Try again in a moment.')
+  assert.equal(upstream.anotherPhoto, false)
   assert.equal(upstream.retrySame, true)
   assert.equal(upstream.scanKept, true)
 
@@ -64,10 +66,13 @@ test('server failures say what went wrong in plain words, with a next step', () 
   assert.equal(bad.anotherPhoto, true)
   assert.equal(bad.retrySame, false)
 
-  const unknown = f.scanRequestFailure('menu', null, true)
-  assert.equal(unknown.anotherPhoto, true)
-  assert.equal(unknown.retrySame, true)
-  assert.equal(unknown.scanKept, false)
+  // The phone couldn't get the photo ready, so nothing was sent.
+  const unsent = f.scanRequestFailure('menu', null, true)
+  assert.equal(unsent.title, "Couldn't read that photo")
+  assert.equal(unsent.anotherPhoto, true)
+  assert.equal(unsent.retrySame, false)
+  assert.equal(unsent.scanKept, true)
+  assert.equal(unsent.reason, 'error')
 })
 
 test('limits are explained without photo buttons that cannot help', () => {
@@ -75,7 +80,8 @@ test('limits are explained without photo buttons that cannot help', () => {
     const failure = f.scanRequestFailure('menu', { message: 'Invalid session.', code }, true)
     assert.equal(failure.anotherPhoto, false, code)
     assert.equal(failure.retrySame, false, code)
-    assert.equal(failure.scanKept, false, code)
+    // Refused before a scan was held. Out of scans, the line would say nothing.
+    assert.equal(failure.scanKept, code === 'auth_required' || code === 'rate_limited', code)
     assert.ok(failure.title.length > 0)
   }
   const auth = f.scanRequestFailure('shelf', { message: 'Invalid session.', code: 'auth_required' }, true)
@@ -105,6 +111,37 @@ test('offline only promises the scan was kept when the request never left the ph
   assert.equal(f.offlineFailure('menu', true, true).scanKept, false)
   // Offline when a sent request fails: it may have reached the server.
   assert.equal(f.scanRequestFailure('menu', { message: 'x', code: 'network_error' }, false).scanKept, false)
+  // The server had answered that it released the scan, whatever the connection did next.
+  assert.equal(f.scanRequestFailure('menu', { message: 'x', code: 'upstream_error' }, false).scanKept, true)
+})
+
+test('whether a failed request used a scan is said only when it is certain (#1011)', () => {
+  const kept = (code?: string, lost?: boolean) => f.requestUsedNoScan({ message: 'x', code, lost })
+  for (const code of ['upstream_error', 'scan_failed', 'server_error', 'bad_image', 'bad_request', 'no_data', 'rate_limited', 'auth_required', 'not_configured']) {
+    assert.equal(kept(code, false), true, code)
+  }
+  // No answer, a gateway's, or a code this build doesn't know.
+  for (const [code, lost] of [[undefined, true], [undefined, false], ['network_error', true], ['network_error', undefined], ['made_up', false]] as const) {
+    assert.equal(kept(code, lost), false, `${code}, ${lost}`)
+  }
+  // Never sent.
+  assert.equal(kept('network_error', false), true)
+  assert.equal(f.requestUsedNoScan(null), true)
+})
+
+// The codes above are promises about the server: each is sent after a release, or before a scan is held.
+test('the scan functions hold no scan when they answer with a code the card trusts', () => {
+  for (const name of ['scan-menu', 'scan-label']) {
+    const src = readFileSync(`supabase/functions/${name}/index.ts`, 'utf8')
+    const held = src.indexOf('const attemptSamples')
+    assert.ok(held > 0, name)
+    const answers = [...src.matchAll(/code: '(\w+)'/g)].filter(({ index }) => index > held)
+    assert.ok(answers.length >= 3, name)
+    for (const { index, 1: code } of answers) {
+      const own = src.lastIndexOf('return jsonResponse(', index)
+      assert.match(src.slice(src.lastIndexOf('return jsonResponse(', own - 1), own), /reservation\?\.release\(\)/, `${name}: ${code}`)
+    }
+  }
 })
 
 // The server side is tested behaviourally in scan-reservation.test.ts ("releasing a

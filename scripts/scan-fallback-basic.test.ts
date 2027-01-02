@@ -137,7 +137,7 @@ test('only offline or network errors count as a label network failure', () => {
   }
 })
 
-test('WineForm checks limit answers before the network, and keeps today\'s other messages', () => {
+test('WineForm checks limit answers before the network, and keeps gives the rest a card', () => {
   const body = functionBody(formSrc, 'async function runAiScan(file: File, retry = false)')
   const network = body.indexOf('isLabelNetworkError(err.code, online)')
   assert.ok(network > 0)
@@ -145,11 +145,13 @@ test('WineForm checks limit answers before the network, and keeps today\'s other
     const at = body.indexOf(code)
     assert.ok(at > 0 && at < network, `${code} is handled before the network check`)
   }
-  assert.match(body, /setScanSummary\(scanErrorMessage\(err\.message, err\.code\)\)/)
-  assert.match(body, /Couldn't read that photo\. Try again in a moment\./)
+  // Every other failure gets a card (#1011).
+  assert.match(body, /const failure = labelRequestFailure\(err\)/)
+  assert.match(body, /showFailure\(file, labelRequestFailure\(null\)\)/)
+  assert.doesNotMatch(body, /Couldn't read/)
   // Offline before sending: say so now, without sending the photo.
   const handle = functionBody(formSrc, 'async function handleScanFile(file: File, retry = false)')
-  assert.match(handle, /if \(aiAvailable && !isOnline\(\)\) \{[^}]*showNetworkFailure\(file, false\)/)
+  assert.match(handle, /if \(aiAvailable && !isOnline\(\)\) \{[^}]*showNetworkFailure\(file, false, true\)/)
 })
 
 // Criterion 3: never automatic.
@@ -160,14 +162,13 @@ test('the basic fallback only runs from the button, never on its own', () => {
   assert.equal((menuSrc.match(/runBasicFallback\(/g) ?? []).length, 2, 'defined once, called once from the card')
   assert.match(menuSrc, /onBasicScan=\{[\s\S]*?void runBasicFallback\(file\)/)
   // The offline branch of handleFile shows the card; it doesn't start a scan.
-  const handle = functionBody(menuSrc, 'async function handleFile(file: File, mode: MenuScanMode, link = false)')
+  const handle = functionBody(menuSrc, 'async function handleFile(file: File, mode: MenuScanMode, link = false, retry = false)')
   const offline = handle.slice(handle.indexOf('if (aiAvailable && !isOnline())'), handle.indexOf('} else if (aiAvailable)'))
   assert.match(offline, /offlineFailure\(mode, true, false\)/)
   assert.doesNotMatch(offline, /runBasicScan|runBasicFallback/)
 
   assert.equal((formSrc.match(/runBasicScan\(file, true\)/g) ?? []).length, 1)
-  // Defined, and called from the two places with a "Use basic scan" button.
-  assert.equal((formSrc.match(/runBasicFallback\(/g) ?? []).length, 3)
+  assert.equal((formSrc.match(/runBasicFallback\(/g) ?? []).length, 2, 'defined once, called once from the card')
   const show = functionBody(formSrc, 'function showNetworkFailure(file: File, online: boolean, scanKept = false)')
   assert.doesNotMatch(show, /runBasicScan|runBasicFallback/)
 })
@@ -200,7 +201,7 @@ test('tapping "Use basic scan" sends scan_fallback_basic with the scan kind', ()
 
 // Criterion 7: a free account with AI scans used up works like a guest.
 test('with no AI scans left, scans go straight to the basic reader with no new paywall', () => {
-  const handle = functionBody(menuSrc, 'async function handleFile(file: File, mode: MenuScanMode, link = false)')
+  const handle = functionBody(menuSrc, 'async function handleFile(file: File, mode: MenuScanMode, link = false, retry = false)')
   const tail = handle.slice(handle.lastIndexOf('} else {'))
   assert.match(tail, /await runBasicScan\(file\)/)
   assert.doesNotMatch(tail, /onUpgrade|isOnline/)

@@ -7,9 +7,7 @@ import {
   scanLabelWithAi,
   type LabelScanField,
 } from '../lib/labelScanApi'
-import { isRetryableScanError, scanErrorMessage } from '../lib/functionError'
 import { showError, showToast } from '../lib/feedback'
-import { LoadError } from './LoadError'
 import {
   freeScansAfterBasicFallback,
   failureOnPlan,
@@ -17,9 +15,9 @@ import {
   labelAppFailure,
   labelNetworkFailure,
   labelNoneLeftFailure,
+  labelRequestFailure,
+  requestUsedNoScan,
   basicReadFailure,
-  NONE_LEFT_NOTE,
-  STILL_CHECKING_NOTE,
   type ScanFailure,
 } from '../lib/scanFailure'
 import { aiScanConsent, useAiScanConsent } from '../lib/aiScanConsent'
@@ -240,7 +238,7 @@ export function WineForm({
   const [scanSummary, setScanSummary] = useState('')
   /** The photo to send again when a scan failed for a reason a retry could fix. */
   const [scanRetryFile, setScanRetryFile] = useState<File | null>(null)
-  /** The AI request couldn't reach the server (#334), or the app couldn't show the answer (#957): the card's words and offers. */
+  /** An AI scan that failed: the card's words and offers. */
   const [scanFailure, setScanFailure] = useState<ScanFailure | null>(null)
   /** The last scan was a basic one the person chose after a network failure. */
   const [scanFallback, setScanFallback] = useState(false)
@@ -289,7 +287,6 @@ export function WineForm({
   const returnPending = useScanReturnPending(userId)
   // Free accounts use their shared free AI scans; then the on-device reader takes over.
   const aiAvailable = signedIn && cloudConfigured && (pro || freeScans !== 0)
-  const scansOut = !pro && freeScans === 0
   // They could use AI scans but turned them down: no photo leaves the phone (#616).
   const aiOff = useAiScanConsent(userId) === 'off' && aiAvailable
   /** The consent sheet is open: for this photo, or for none when it came from "Turn on". */
@@ -755,17 +752,16 @@ export function WineForm({
           return
         }
         if (isLabelNetworkError(err.code, online)) {
-          const kept = err.lost && (await giveBack(labelNetworkFailure(online).reason))
+          const kept = err.lost ? await giveBack(labelNetworkFailure(online).reason) : requestUsedNoScan(err)
           if (!controller.signal.aborted) showNetworkFailure(file, online, kept)
           return
         }
+        const failure = labelRequestFailure(err)
         if (err.lost) {
-          await giveBack('error')
+          failure.scanKept = await giveBack('error')
           if (controller.signal.aborted) return
         }
-        setScanState('failed')
-        setScanSummary(scanErrorMessage(err.message, err.code))
-        if (isRetryableScanError(err.code)) setScanRetryFile(file)
+        showFailure(file, failure)
         return
       }
       console.warn('Label scan failed', err)
@@ -776,12 +772,10 @@ export function WineForm({
         return
       }
       if (isLabelNetworkError(undefined, online)) {
-        showNetworkFailure(file, online)
+        showNetworkFailure(file, online, true)
         return
       }
-      setScanState('failed')
-      setScanSummary("Couldn't read that photo. Try again in a moment.")
-      setScanRetryFile(file)
+      showFailure(file, labelRequestFailure(null))
     } finally {
       if (scanAbortRef.current === controller) scanAbortRef.current = null
       URL.revokeObjectURL(preview)
@@ -817,7 +811,7 @@ export function WineForm({
         await runBasicScan(file)
       } else if (aiAvailable && !isOnline()) {
         // No connection: say so now. The photo never leaves the phone.
-        showNetworkFailure(file, false)
+        showNetworkFailure(file, false, true)
       } else if (aiAvailable && consent !== 'allowed') {
         // Nothing is sent before a yes. The photo waits here for the answer.
         setAsking({ userId, file })
@@ -1277,14 +1271,6 @@ export function WineForm({
                 failure={basicReadFailure(scanSummary)}
                 showScanKept={false}
                 onAnotherPhoto={() => scanInputRef.current?.click()}
-              />
-            ) : scanSummary && scanState === 'failed' && scanRetryFile ? (
-              <LoadError
-                className="scan-summary-error"
-                // Out of free scans, "Try again" would only be a basic scan: it goes by its own name (#957).
-                message={scansOut ? `Couldn't read that photo. ${returnPending ? STILL_CHECKING_NOTE : NONE_LEFT_NOTE}` : scanSummary}
-                retryLabel={scansOut ? 'Use basic scan' : undefined}
-                onRetry={() => void (scansOut ? runBasicFallback(scanRetryFile) : handleScanFile(scanRetryFile, true))}
               />
             ) : scanSummary && scanState === 'failed' && (
               <p className="scan-summary failed">{scanSummary}</p>
