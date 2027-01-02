@@ -210,10 +210,40 @@ export const check = async () => {
     await page.getByRole('button', { name: 'Score 7: 4 wines', exact: true }).click()
     assert.match(await sheet(page).innerText(), /^Scored about 7\n+4 wines/)
     await close(page)
-    // The line at the end goes to the other tab, and its heading is read next.
-    await page.locator('.insight-tip').click()
-    await page.waitForFunction(() => document.activeElement?.tagName === 'H2')
-    assert.equal(await page.locator('.stats-tabs-row [aria-pressed="true"]').innerText(), 'Price')
+  })
+
+  // The line at the end goes to the other tab, at the top: its tab row and heading in view, the heading read next.
+  for (const textScale of [100, 150]) {
+    await withApp({ account: 'pro', textScale, tabBar: 'ios' }, async (page) => {
+      await open(page)
+      await pick(page, 'Country')
+      await page.locator('.content').evaluate((box) => box.scrollTo(0, box.scrollHeight))
+      await page.locator('.insight-tip').click()
+      await page.waitForFunction(() => document.activeElement?.tagName === 'H2')
+      assert.equal(await page.locator('.stats-tabs-row [aria-pressed="true"]').innerText(), 'Price')
+      const seen = await page.evaluate(() => {
+        const top = document.querySelector('.content').getBoundingClientRect().top
+        return ['.stats-tabs', '.insights h2'].map((at) => {
+          const box = document.querySelector(at).getBoundingClientRect()
+          return box.top >= Math.max(0, top) - 1 && box.bottom <= innerHeight
+        })
+      })
+      assert.deepEqual(seen, [true, true], `${textScale}%: the tab row and heading after the line`)
+      await shot(page, `after the line ${textScale}`)
+    })
+  }
+
+  // Equal counts draw equal bars, whatever the average beside them; "Sweet spot" stays on one line.
+  await withApp({ account: 'pro', textScale: 150, tabBar: 'ios' }, async (page) => {
+    await open(page)
+    assert.equal(await page.locator('.price-point-sweet').evaluate((pill) => Math.round(pill.clientHeight / parseFloat(getComputedStyle(pill).lineHeight))), 1)
+    for (const tab of ['Country', 'Grape']) {
+      await pick(page, tab)
+      const more = page.locator('.insight-more')
+      if (await more.count()) await more.click()
+      const bars = await page.locator('.group-row').evaluateAll((rows) => rows.map((row) => [row.getAttribute('aria-label').match(/(\d+) wines?/)[1], Math.round(row.querySelector('.group-row-bar').getBoundingClientRect().width)]))
+      for (const [count, width] of bars) assert.equal(width, bars.find(([other]) => other === count)[1], `${tab}: bars of ${count}`)
+    }
   })
 
   // Three wines each at $20 (8), $30 (9) and $80 (7.5): the headline agrees with the line.

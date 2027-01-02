@@ -1,13 +1,10 @@
 import { Fragment, type CSSProperties } from 'react'
 import { columnLabel, plottedBands, scoreColumns, type BottlePriceBand, type ScoreColumn, type ScoreSpread } from '../lib/insightHero'
-import { typeMix, wineCount, type GroupDatum } from '../lib/insightGroups'
+import { countText, typeMix, wineCount, type GroupDatum } from '../lib/insightGroups'
 import { formatAverageNumber } from '../lib/scoreScale'
 import { PLOT_MIN_IN_BAND } from '../lib/valueInsights'
 import { typeColor } from '../lib/wineTypeColor'
 import { IconChevron } from './icons/UiIcons'
-
-/** "10 wines", or how many of them the average rests on when that is fewer. */
-const countText = ({ count, rated }: GroupDatum) => `${wineCount(count)}${rated < count ? `, ${rated} scored` : ''}`
 
 /**
  * The average score in each price range, as one line with its figures on it.
@@ -27,7 +24,7 @@ export function PriceLine({
   onOpen: (band: BottlePriceBand) => void
 }) {
   // Ranges before the cheapest wine and after the dearest say nothing.
-  const filled = bands.flatMap((band, index) => (band.count > 0 ? [index] : []))
+  const filled = bands.flatMap((band, index) => (band.count + band.unscored > 0 ? [index] : []))
   const shown = bands.slice(filled[0], filled[filled.length - 1]! + 1)
   const averages = plottedBands(shown).map((band) => band.avg)
   const low = Math.min(...averages)
@@ -66,10 +63,11 @@ export function PriceLine({
       </div>
       <ol role="list" className="price-ranges">
         {shown.map((band) => {
+          const none = band.unscored > 0 ? 'No scored wines' : 'No wines'
           const spoken = [
             `${band.label} a bottle`,
             band.avg != null && band.count >= PLOT_MIN_IN_BAND && `${averageOf} ${formatAverageNumber(band.avg)}`,
-            band.count === 0 ? 'no wines' : wineCount(band.count),
+            band.count === 0 ? none.toLowerCase() : wineCount(band.count),
             band.label === sweetSpot && 'your sweet spot',
           ].filter(Boolean)
           const text = (
@@ -86,7 +84,7 @@ export function PriceLine({
                 </span>
                 {band.count > 0 && <IconChevron />}
               </span>
-              <span className="price-range-count">{band.count === 0 ? 'No wines' : wineCount(band.count)}</span>
+              <span className="price-range-count">{band.count === 0 ? none : wineCount(band.count)}</span>
             </>
           )
           return (
@@ -136,7 +134,7 @@ export function ScoreColumns({
               {column.count > 0 && (
                 <>
                   <span className="score-column-count">{column.count}</span>
-                  <span className="score-column-bar" style={{ height: `${(column.count / most) * room}px` }} />
+                  <span className="score-column-bar" style={{ '--share': column.count / most } as CSSProperties} />
                 </>
               )}
             </span>

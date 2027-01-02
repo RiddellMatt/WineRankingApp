@@ -47,3 +47,16 @@ test('two ranges that are level are not ranked', () => {
 test('the cheapest range reads as words', () => {
   assert.equal(verdict([3, 9], [3, 7], [3, 8]), 'You score bottles under $15 best')
 })
+
+test('a smaller range level with the best, or nearly, blocks it', () => {
+  assert.equal(verdict([2, 9], [3, 7], [3, 9]), null)
+  assert.equal(verdict(NONE, [2, 8.75], [3, 7], [3, 9]), null, 'within 0.3 below')
+  assert.equal(verdict(NONE, [1, 8.75], [3, 7], [3, 9]), null, 'one bottle counts too')
+  assert.equal(verdict([2, 8.5], [3, 7], [3, 9]), 'You score $25–40 bottles best', '0.5 below')
+})
+
+test('no "spending more" while a dearer bottle than any compared scores lower', () => {
+  assert.equal(verdict([3, 7], [3, 8.5], NONE, NONE, [1, 3]), null)
+  assert.equal(verdict([3, 8], [3, 8.5], NONE, NONE, [1, 8.25]), null, 'a little higher, too')
+  assert.equal(verdict([3, 7], [3, 8.5], NONE, NONE, [1, 8.5]), 'Spending more pays off for you')
+})

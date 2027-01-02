@@ -1,5 +1,6 @@
 import { compositeScore } from './ranking'
 import { shownAverage } from './scoreScale'
+import { US_STATE_NAMES, wineOriginCountry } from './wineGeo'
 import type { RankingPreference, Wine } from '../types'
 
 /** Wines grouped by type, country or grape on Stats. */
@@ -15,18 +16,40 @@ export interface GroupDatum {
 
 export const wineCount = (count: number) => (count === 1 ? '1 wine' : `${count} wines`)
 
+/** "10 wines", or how many of them the average rests on when that is fewer. */
+export const countText = ({ count, rated }: { count: number; rated: number }) =>
+  `${wineCount(count)}${rated < count ? `, ${rated} scored` : ''}`
+
+// "Georgia" alone means the country.
+const US_STATES = new Set(US_STATE_NAMES.map(([name]) => name).filter((name) => name !== 'georgia'))
+
+/** The country on Stats, where a US state is also enough. Passport and challenges keep their own rule (#1050). */
+export function statsCountry(wine: Pick<Wine, 'region'>): string | null {
+  const region = wine.region.trim().toLowerCase()
+  const last = region.slice(region.lastIndexOf(',') + 1).trim()
+  return wineOriginCountry(wine) ?? (US_STATES.has(last) ? 'United States' : null)
+}
+
+/** The spelling used most; on a tie, one that isn't all capitals or all small letters. */
+function commonSpelling(spellings: string[]): string {
+  const uses = new Map<string, number>()
+  for (const spelling of spellings) uses.set(spelling, (uses.get(spelling) ?? 0) + 1)
+  const plain = (text: string) => Number(text === text.toUpperCase() || text === text.toLowerCase())
+  return [...uses.keys()].sort((a, b) => uses.get(b)! - uses.get(a)! || plain(a) - plain(b) || a.localeCompare(b))[0]!
+}
+
 /** Scored wines a group needs before it gets a figure or a place in a list. */
 export const GROUP_MIN_RATED = 2
 /** Wines, and scored wines in each group compared, before a headline claims anything. */
 export const CLAIM_MIN = 3
 
-/** Most wines first, then by name. Wines without the fact are counted in `leftOut`. */
+/** Most wines first, then by name; capitals and outer spaces don't split a group. Wines without the fact are counted in `leftOut`. */
 export function groupWines(
   wines: Wine[],
   key: (wine: Wine) => string | null,
   rankingPreference: RankingPreference,
 ): { groups: GroupDatum[]; leftOut: number } {
-  const byLabel = new Map<string, Wine[]>()
+  const byName = new Map<string, { spellings: string[]; members: Wine[] }>()
   let leftOut = 0
   for (const wine of wines) {
     const label = key(wine)?.trim()
@@ -34,13 +57,16 @@ export function groupWines(
       leftOut += 1
       continue
     }
-    byLabel.set(label, [...(byLabel.get(label) ?? []), wine])
+    const group = byName.get(label.toLowerCase()) ?? { spellings: [], members: [] }
+    group.spellings.push(label)
+    group.members.push(wine)
+    byName.set(label.toLowerCase(), group)
   }
-  const groups = [...byLabel.entries()]
-    .map(([label, members]) => {
+  const groups = [...byName.values()]
+    .map(({ spellings, members }) => {
       const scores = members.map((wine) => compositeScore(wine, rankingPreference)).filter((score) => score > 0)
       return {
-        label,
+        label: commonSpelling(spellings),
         count: members.length,
         rated: scores.length,
         avg: scores.length === 0 ? 0 : shownAverage(scores.reduce((sum, score) => sum + score, 0) / scores.length),
@@ -55,14 +81,14 @@ export function groupWines(
 export const listedGroups = (groups: GroupDatum[]) => groups.filter((group) => group.rated >= GROUP_MIN_RATED)
 
 /**
- * The group with the most wines, when one has: strictly more than the next,
- * and than the wines whose group isn't known. It has to be in the list under
- * the headline too.
+ * The group with the most wines, when one has: more than the next would have if
+ * every wine whose group isn't known were its own. It has to be in the list
+ * under the headline too.
  */
 export function mostDrunk(groups: GroupDatum[], leftOut = 0): string | null {
   const [first, second] = groups
   if (!first || first.count < CLAIM_MIN || first.rated < GROUP_MIN_RATED) return null
-  return first.count > (second?.count ?? 0) && first.count > leftOut ? first.label : null
+  return first.count > (second?.count ?? 0) + leftOut ? first.label : null
 }
 
 /** "10 more countries with one scored wine each, and 1 with none." What the list leaves out. */

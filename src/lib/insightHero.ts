@@ -21,6 +21,8 @@ export interface BottlePriceBand {
   avg: number | null
   /** The wines behind the average. */
   wines: PricedBottle[]
+  /** Bottles in the range with no score: not counted above. */
+  unscored: number
 }
 
 export interface PricedBottle {
@@ -34,12 +36,11 @@ export const SWEET_SPOT_MIN_IN_BAND = 3
 /** How far under the best range the sweet spot may average. */
 export const SWEET_SPOT_WITHIN = 0.5
 
+/** Wines with a bottle price. Enjoyment is 0 while one has no score. */
 function pricedBottles(wines: Wine[]): PricedBottle[] {
   return wines.flatMap((wine) => {
     const price = resolveWinePrices(wine).bottlePrice
-    const enjoyment = wineEnjoyment(wine)
-    if (price == null || enjoyment <= 0) return []
-    return [{ id: wine.id, price, enjoyment }]
+    return price == null ? [] : [{ id: wine.id, price, enjoyment: wineEnjoyment(wine) }]
   })
 }
 
@@ -47,14 +48,17 @@ function pricedBottles(wines: Wine[]): PricedBottle[] {
 export function bottlePriceBands(wines: Wine[]): BottlePriceBand[] {
   const priced = pricedBottles(wines)
   return BOTTLE_BANDS.map((band) => {
-    const inBand = priced.filter((wine) => wine.price >= band.min && wine.price < band.max)
-    if (inBand.length === 0) return { label: band.label, count: 0, avg: null, wines: [] }
+    const all = priced.filter((wine) => wine.price >= band.min && wine.price < band.max)
+    const inBand = all.filter((wine) => wine.enjoyment > 0)
+    const unscored = all.length - inBand.length
+    if (inBand.length === 0) return { label: band.label, count: 0, avg: null, wines: [], unscored }
     const mean = inBand.reduce((sum, wine) => sum + wine.enjoyment, 0) / inBand.length
     return {
       label: band.label,
       count: inBand.length,
       avg: shownAverage(mean),
       wines: inBand,
+      unscored,
     }
   })
 }
@@ -104,13 +108,15 @@ function topTypes(byType: RatedType[]): RatedType[] {
 
 /**
  * The one type that scores best. Null until two types have enough scored
- * wines, while two are about the same, or when a type with fewer wines
- * averages higher.
+ * wines, while two are about the same, or while a type with fewer wines
+ * averages higher, level or within 0.3 below.
  */
 export function bestType(byType: RatedType[]): RatedType | null {
   const top = topTypes(byType)
   if (top.length !== 1) return null
-  return byType.some((row) => row.rated > 0 && shownAverage(row.avg) > top[0]!.avg) ? null : top[0]!
+  const close = (row: RatedType) =>
+    row.rated > 0 && row.rated < CLAIM_MIN && gapBetween(top[0]!.avg, shownAverage(row.avg)) < SAME_WITHIN
+  return byType.some(close) ? null : top[0]!
 }
 
 /** "You like reds best", or which are about the same. Null when there is nothing to say. */

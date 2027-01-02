@@ -42,6 +42,9 @@ export function priceVerdict(bands: BottlePriceBand[]): string | null {
 
   const gap = gapBetween(averages[averages.length - 1]!, averages[0]!)
   if (gap >= SAME_WITHIN && plotted.every((avg, i) => i === 0 || avg >= plotted[i - 1]!)) {
+    // A dearer bottle than any compared that scores lower argues with "spend more".
+    const pricier = bands.slice(bands.indexOf(compared[compared.length - 1]!) + 1)
+    if (pricier.some((band) => band.avg != null && band.avg < top)) return null
     return gap < 1 ? 'Pricier bottles score a little higher for you' : 'Spending more pays off for you'
   }
   if (gap <= -SAME_WITHIN && plotted.every((avg, i) => i === 0 || avg <= plotted[i - 1]!)) {
@@ -49,5 +52,9 @@ export function priceVerdict(bands: BottlePriceBand[]): string | null {
   }
   const best = compared.filter((band) => gapBetween(top, band.avg) < SAME_WITHIN)
   if (best.length > 1) return null
+  // A range of a wine or two that is level, or nearly: too close to call it.
+  const close = (band: BottlePriceBand) =>
+    band.avg != null && band.count < VERDICT_MIN_IN_BAND && gapBetween(top, band.avg) < SAME_WITHIN
+  if (bands.some(close)) return null
   return `You score ${bottles(best[0]!.label)} best`
 }

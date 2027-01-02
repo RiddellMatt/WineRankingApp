@@ -219,3 +219,49 @@ test('a headline names a score only from three wines on it, and never under a ta
   assert.deepEqual(hero.namedPeaks(spreadOf([8, 8, 6, 9, 7])), [])
   assert.deepEqual(hero.namedPeaks(spreadOf([8, 8, 8, 1, 2, 3])), [])
 })
+
+test('a smaller type level with the best, or within 0.3 below, blocks "best"', () => {
+  const row = (label: string, rated: number, avg: number) => ({ label, rated, avg })
+  const reds = (avg: number, ...others: ReturnType<typeof row>[]) =>
+    hero.bestType([row('Red', 3, avg), row('White', 3, 7), ...others])?.label ?? null
+  assert.equal(reds(9, row('Rosé', 2, 9)), null)
+  assert.equal(reds(8.5, row('Rosé', 2, 8.25)), null)
+  assert.equal(reds(8.5, row('Rosé', 2, 8.2)), 'Red')
+})
+
+test('wines of unknown country or grape could all be the runner-up\'s', () => {
+  const sorted = (first: number, second: number) =>
+    groups.groupWines(
+      [['A', first], ['B', second]].flatMap(([label, n]) =>
+        Array.from({ length: n as number }, (_, i) => wine({ id: `${label}${i}`, name: 'w', varietal: label as string }))),
+      (w: Wine) => w.varietal,
+      'balanced',
+    ).groups
+  assert.equal(groups.mostDrunk(sorted(5, 3), 2), null)
+  assert.equal(groups.mostDrunk(sorted(6, 3), 2), 'A')
+})
+
+test('a US state is the United States on Stats, and nowhere else', () => {
+  const country = (region: string) => groups.statsCountry({ region })
+  for (const region of ['California', ' washington ', 'Oregon', 'New York', 'Texas', 'Virginia', 'Walla Walla, Washington', 'Michigan']) {
+    assert.equal(country(region), 'United States', region)
+  }
+  assert.equal(country('Georgia'), 'Georgia')
+  for (const region of ['Baja California', 'Baja California, Mexico', 'California Road']) assert.equal(country(region), null, region)
+  assert.equal(geo.wineOriginCountry({ region: 'California' }), null)
+})
+
+test('grapes group whatever their capitals and outer spaces, under the usual spelling', () => {
+  const rows = ['pinot noir', 'Pinot Noir ', 'Pinot Noir', ' PINOT NOIR', 'merlot', 'Merlot']
+  const { groups: grapes } = groups.groupWines(
+    rows.map((varietal, i) => wine({ id: String(i), name: 'w', varietal })),
+    (w: Wine) => w.varietal,
+    'balanced',
+  )
+  assert.deepEqual(grapes.map((g: { label: string; count: number }) => [g.label, g.count]), [['Pinot Noir', 4], ['Merlot', 2]])
+})
+
+test('a price range counts its unscored bottles apart', () => {
+  const bands = hero.bottlePriceBands([wine({ id: 'a', name: 'a', bottlePrice: 20, ratingEnjoyment: 0 })])
+  assert.deepEqual([bands[1].count, bands[1].unscored, bands[1].avg], [0, 1, null])
+})

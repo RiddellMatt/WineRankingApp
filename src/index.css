@@ -4375,17 +4375,20 @@ html.app-scroll-locked.native-app .content {
   /* A range's share of the width: figures and labels stop growing at it. */
   --range-figure: min(var(--fs-22), calc(38cqw / var(--ranges)));
   --range-text: min(var(--fs-15), calc(20.5cqw / var(--ranges)));
+  --sweet-text: min(var(--fs-13), calc(23cqw / var(--ranges)));
   container-type: inline-size;
 }
 
 .price-line-plot {
   position: relative;
-  height: 100px;
+  /* Lower at large text, so the prices under it stay near the first view. */
+  height: clamp(56px, 100px - (1rem - 16px) * 5.5, 100px);
   margin: calc(var(--range-figure) * 1.2 + 14px) 0 calc(var(--range-figure) * 1.2 + 14px);
 }
 
+/* Room under the lowest point for the pill. */
 .price-line-plot.has-sweet {
-  margin-bottom: 3.4rem;
+  margin-bottom: calc(var(--sweet-text) * 1.25 + 0.3rem + 18px);
 }
 
 .price-line-plot > svg {
@@ -4445,13 +4448,12 @@ html.app-scroll-locked.native-app .content {
 
 .price-point-sweet {
   top: calc(100% + 5px);
-  width: max-content;
-  max-width: calc(98cqw / var(--ranges));
+  white-space: nowrap;
   padding: 0.15rem 0.4rem;
   border-radius: 0.9rem;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: min(var(--fs-13), calc(25cqw / var(--ranges)));
+  font-size: var(--sweet-text);
   font-weight: 600;
   line-height: 1.25;
   text-align: center;
@@ -4595,6 +4597,8 @@ button.score-column:focus-visible,
 }
 
 .score-column {
+  /* Lower at large text, so the scores under the columns stay near the first view. */
+  --room: min(var(--column-room), 180px - (1rem - 16px) * 14);
   display: block;
   width: 100%;
   min-height: 44px;
@@ -4611,7 +4615,7 @@ button.score-column:focus-visible,
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  height: calc(var(--column-room) + 1.7rem);
+  height: calc(var(--room) + 1.7rem);
   border-bottom: 1px solid var(--text-faint);
 }
 
@@ -4622,6 +4626,7 @@ button.score-column:focus-visible,
 }
 
 .score-column-bar {
+  height: calc(var(--room) * var(--share));
   width: calc(100% - 10px);
   border-radius: 4px 4px 0 0;
   background: var(--text-faint);
@@ -4713,7 +4718,11 @@ button.score-column:focus-visible,
   background: var(--text-faint);
 }
 
+/* As wide as "8.25" in every row, so equal counts draw equal bars. */
 .group-row-avg {
+  flex: none;
+  width: 4ch;
+  text-align: right;
   font-size: var(--fs-22);
   font-weight: 700;
 }

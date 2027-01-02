@@ -12,11 +12,13 @@ import {
 } from '../lib/insightHero'
 import {
   CLAIM_MIN,
+  countText,
   countryWine,
   groupWines,
   listedGroups,
   mostDrunk,
   notListed,
+  statsCountry,
   wineCount,
   type GroupDatum,
 } from '../lib/insightGroups'
@@ -24,7 +26,6 @@ import { compositeScore, wineEnjoyment } from '../lib/ranking'
 import { formatAverageNumber, formatScore } from '../lib/scoreScale'
 import { VERDICT_MIN_IN_BAND, gapBetween, priceVerdict } from '../lib/valueInsights'
 import { pickLabel, pickTies, topInsightWines, type InsightsLeaderKind } from '../lib/insightsLeaders'
-import { wineOriginCountry } from '../lib/wineGeo'
 import { InsightsLeadersModal } from './InsightsLeadersModal'
 import { GroupRows, PriceLine, ScoreColumns, TypeMixBar } from './InsightsVisuals'
 import { StatsTabs } from './StatsTabs'
@@ -92,7 +93,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
     const bands = bottlePriceBands(wines)
     const spread = scoreSpread(wines, rankingPreference)
     const types = groupWines(wines, (wine) => wine.type, rankingPreference)
-    const countries = groupWines(wines, wineOriginCountry, rankingPreference)
+    const countries = groupWines(wines, statsCountry, rankingPreference)
     const grapes = groupWines(wines, (wine) => wine.varietal, rankingPreference)
     const rated = wines.map(score).filter((value) => value > 0)
     const verdict = priceVerdict(bands)
@@ -157,7 +158,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
   const openGroup = (group: GroupDatum) =>
     setOpen({
       title: group.label,
-      hint: `${wineCount(group.count)}, average ${formatAverageNumber(group.avg)}`,
+      hint: `${countText(group)}, average ${formatAverageNumber(group.avg)}`,
       wines: group.wines,
       score: cellarScore,
     })
@@ -173,7 +174,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
     setTab(next)
     // The line sits at the end of the page: the finding it leads to is at the top.
     requestAnimationFrame(() => {
-      top.current?.scrollIntoView({ block: 'nearest' })
+      top.current?.scrollIntoView({ block: 'start' })
       heading.current?.focus({ preventScroll: true })
     })
   }
@@ -215,7 +216,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
         <>
           {!comparable && (
             <p className="insight-text">
-              It takes two price ranges with {VERDICT_MIN_IN_BAND} scored wines each to say. You have{' '}
+              {unbroken(`To tell, score ${VERDICT_MIN_IN_BAND} bottles in each of two price ranges: under $15, $15–25, $25–40, $40–75 or $75+.`)} You have{' '}
               {priced === 0 ? 'no scored wine' : `${priced} scored ${priced === 1 ? 'wine' : 'wines'}`} with a bottle price
               {priced === 0 ? ' yet' : ''}.
             </p>
@@ -311,6 +312,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
               {spread.rated === 1 ? 'Your one score so far is' : spread.rated < CLAIM_MIN ? 'Your two scores average' : 'Your usual score is'}{' '}
               <strong>{formatAverageNumber(average)}</strong>.
             </p>
+            <p className="insight-note">Number of wines on each score</p>
             <ScoreColumns
               spread={spread}
               peaks={peaks}
