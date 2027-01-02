@@ -32,7 +32,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Better at a computer
 
-1. Before launch: [set up the private place for reported files](#private-place-for-reported-files-828). Start by saving its secret in Supabase, then tell Claude in a new chat.
+1. Before launch: [test the private place for reported files](#private-place-for-reported-files-828), about 10 minutes, and check two-factor on your Supabase login.
 2. The D-U-N-S number arrived on 2026-12-31: [ask Apple to convert the account, then open the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 3. Before launch, free: [register Decanti with NCMEC's CyberTipline](#email-alert-for-user-reports-617) (step 7).
 4. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
@@ -79,12 +79,9 @@ You approved the wording, the migration `20270118` and the merge in chat on 2027
 
 ### Private place for reported files (#828)
 
-Added 2027-01-01 by the day shift of 2026-12-31, 7:10pm ET (issue #828, pull request #1067). Required before launch: the law asks that what we report to NCMEC is kept for a year where only people who need it can open it. The database change is live and checked since 2027-01-01 and nothing uses it yet. The order matters: the secret before the merge, because the merge publishes the privacy sentence.
+Added 2027-01-01 by the day shift of 2026-12-31, 7:10pm ET (issue #828, pull request #1067). Required before launch: the law asks that what we report to NCMEC is kept for a year where only people who need it can open it. Everything is live since 2027-01-02 (#1067 merged, `hold-evidence` version 1). Left: one test and one check.
 
-- [ ] **1. Save the function's secret** (2026-12-31, #828). Let your password manager make a password of 40 letters and digits, and keep it there as "Decanti hold-evidence". Then Supabase > Edge Functions > Secrets > add `HOLD_EVIDENCE_SECRET` with that value. Never paste it in chat. Why: without it, or with one under 32 characters, the function refuses every call.
-- [ ] **2. Read the new privacy sentence** (2026-12-31, #828), at https://decantiwine.com/privacy.html under "How long we keep it": "If we report content to NCMEC, we keep a copy of it and related account details for 1 year in a restricted store, even if the account or content is deleted." It goes live when the pull request merges (until then it is in the pull request), so say so before the merge if you want other words. Why: it is a public promise.
-- [ ] **3. Merge, then deploy** (2026-12-31, #828). Reply "the evidence secret is saved, merge and deploy #1067" in a new chat. Claude brings the pull request up to date with `main`, merges it, deploys `hold-evidence` straight after in the same chat, and reports the version. Why: from the merge on, the privacy policy promises a store that only works once the function is live.
-- [ ] **4. Test it with harmless files** (2026-12-31, #828), on the test account only, about 10 minutes.
+- [ ] **1. Test it with harmless files** (2026-12-31, #828), on the test account only, about 10 minutes.
   1. In Supabase > SQL Editor, run this and copy the ID it prints. You also get the usual report email.
 
      ```sql
@@ -101,7 +98,7 @@ Added 2027-01-01 by the day shift of 2026-12-31, 7:10pm ET (issue #828, pull req
   6. Clean up: delete that folder in Storage > `evidence`, and the row in Table Editor > `user_reports`.
 
   Why: it has run against a local copy of Supabase, never against the real one.
-- [ ] **5. Check two-factor sign-in on your Supabase login** (2026-12-31, #828). Supabase > your picture > Account preferences > Security: an authenticator app should be listed. If not, add one. Check too that nobody else is a member of the organization. Why: whoever can open the dashboard can open the evidence.
+- [ ] **2. Check two-factor sign-in on your Supabase login** (2026-12-31, #828). Supabase > your picture > Account preferences > Security: an authenticator app should be listed. If not, add one. Check too that nobody else is a member of the organization. Why: whoever can open the dashboard can open the evidence.
 
 ### Delete guest accounts left behind (#1030)
 
@@ -544,6 +541,11 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 - [x] **2. Read the new words before the merge** (2026-12-31, #1030 and #1023; reworded 2027-01-01 after QA). The spec gave only the first sentence. The second is new and needs your OK. Both go live with the merge, on the privacy page under "How long we keep it" and on the delete-account page under "What stays": "If you bring all of a guest account's wines into another account, we delete the guest account, and any link it shared, 30 days later. We keep it if we can't confirm that every wine and photo is still in the other account, if the guest account has Pro or is used again, or if a report or a suspension is involved." The delete-account page no longer adds "as long as that other account still exists": the second sentence covers it. Say so if you want other words. Why: they are public promises, and have to be live before step 4. **Done 2027-01-01:** you approved the words in chat.
 - [x] **1. Say OK to a test on one throwaway guest** (2026-12-31, #1030). Reply "test the leftover guests" in chat. Claude makes a new guest, brings its wine into the free test account, dates that one record back 31 days in the database, and shows you the dry run's count: 1 due, 0 deleted. Why: no guest had been moved yet on 2026-12-31, so without a test the dry run has nothing to count for its first 30 days. **Done 2027-01-01:** you approved it in chat. The real daily job answered "due 1, deleted 0", and the guest and its wine are still there.
 - [x] **2. Say OK to the "same values" migration** (2027-01-02, [#1095](https://github.com/RiddellMatt/WineRankingApp/issues/1095)). Reply "apply the same values migration" in chat and stay there while Claude applies `supabase/migrations/20270116_leftover_guest_same_values.sql` and runs the check written in it, before and after. It replaces one function that only reads, and deletes and changes no row. Why: with the version that is live now, a change a guest made to a wine could, in a rare chain of events, be deleted while the only other copy is on their phone. Afterwards a guest is only deleted while the other account holds every one of their wines with the same values. It has to be in before step 3. **Done 2027-01-01:** you approved it in chat. Applied before the merge of #1131; its check passed before and after, and no wine changed.
+Done 2027-01-02: Matt saved the secret and approved the sentence, pull request #1067 merged as `e3f73ef4`, and `hold-evidence` version 1 is live (it answers 401 without the secret).
+
+- [x] **1. Save the function's secret** (2026-12-31, #828). Let your password manager make a password of 40 letters and digits, and keep it there as "Decanti hold-evidence". Then Supabase > Edge Functions > Secrets > add `HOLD_EVIDENCE_SECRET` with that value. Never paste it in chat. Why: without it, or with one under 32 characters, the function refuses every call.
+- [x] **2. Read the new privacy sentence** (2026-12-31, #828), at https://decantiwine.com/privacy.html under "How long we keep it": "If we report content to NCMEC, we keep a copy of it and related account details for 1 year in a restricted store, even if the account or content is deleted." It goes live when the pull request merges (until then it is in the pull request), so say so before the merge if you want other words. Why: it is a public promise.
+- [x] **3. Merge, then deploy** (2026-12-31, #828). Reply "the evidence secret is saved, merge and deploy #1067" in a new chat. Claude brings the pull request up to date with `main`, merges it, deploys `hold-evidence` straight after in the same chat, and reports the version. Why: from the merge on, the privacy policy promises a store that only works once the function is live.
 - [x] **Look through the list of email accounts** (2026-12-30, #931, night shift). Matt said in chat on 2026-12-30 that he knows every account, so no clean-up is needed.
 - [x] **Make one Sandbox purchase from "Go Pro, import all"** (2026-12-29, issue #877). On TestFlight build 131 or later; about 5 minutes. TestFlight purchases are free.
   1. Ask Claude in chat for the test spreadsheet (30 rated wines) and save it to Files on the iPhone.
