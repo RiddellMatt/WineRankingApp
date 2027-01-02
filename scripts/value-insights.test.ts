@@ -51,7 +51,9 @@ test('the cheapest range reads as words', () => {
 test('a smaller range level with the best, or nearly, blocks it', () => {
   assert.equal(verdict([2, 9], [3, 7], [3, 9]), null)
   assert.equal(verdict(NONE, [2, 8.75], [3, 7], [3, 9]), null, 'within 0.3 below')
-  assert.equal(verdict(NONE, [1, 8.75], [3, 7], [3, 9]), null, 'one bottle counts too')
+  assert.equal(verdict([3, 7], [3, 9], [1, 8.75], [3, 7]), null, 'one bottle counts too')
+  // It blocks a "best", not a direction: the ranges that are compared still rise.
+  assert.equal(verdict(NONE, [1, 8.75], [3, 7], [3, 9]), 'Spending more pays off for you')
   assert.equal(verdict([2, 8.5], [3, 7], [3, 9]), 'You score $25–40 bottles best', '0.5 below')
 })
 

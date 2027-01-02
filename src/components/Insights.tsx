@@ -312,7 +312,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
               {spread.rated === 1 ? 'Your one score so far is' : spread.rated < CLAIM_MIN ? 'Your two scores average' : 'Your usual score is'}{' '}
               <strong>{formatAverageNumber(average)}</strong>.
             </p>
-            <p className="insight-note">Number of wines on each score</p>
+            <p className="insight-note">Wines on each score</p>
             <ScoreColumns
               spread={spread}
               peaks={peaks}

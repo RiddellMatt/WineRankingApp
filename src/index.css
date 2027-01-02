@@ -4207,7 +4207,8 @@ html.app-scroll-locked.native-app .content {
   --mix-share: 82%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  /* The gaps don't grow with the text: the figures stay nearer the first view. */
+  gap: min(1rem, 16px);
   font-variant-numeric: tabular-nums;
 }
 
@@ -4263,9 +4264,9 @@ html.app-scroll-locked.native-app .content {
 .insight-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: min(1rem, 16px);
   min-width: 0;
-  margin-top: 0.5rem;
+  margin-top: min(0.5rem, 4px);
 }
 
 .insight-figure {
