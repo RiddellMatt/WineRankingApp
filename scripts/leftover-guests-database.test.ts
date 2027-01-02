@@ -2,8 +2,11 @@ import { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { createServer } from 'vite'
 import { cleanGuestPhotos } from '../supabase/functions/_shared/guestPhotoCleanup.ts'
 import { deleteLeftoverGuests, deletesLeftoverGuests, leftoverCounts } from '../supabase/functions/_shared/leftoverGuests.ts'
+import type { WineRow } from '../src/lib/supabase.ts'
+import type { RankingPreference, Wine } from '../src/types.ts'
 import { DIR, id, RULES_SQL, schemaFiles, undoOf } from './support/friends-database.ts'
 
 /**
@@ -17,6 +20,13 @@ import { DIR, id, RULES_SQL, schemaFiles, undoOf } from './support/friends-datab
 
 const MIGRATION = '20270114_leftover_guests.sql'
 const SQL = readFileSync(`${DIR}/${MIGRATION}`, 'utf8')
+/** #1095: the same rules, but for which wine of the account counts as the guest's. */
+const SAME_VALUES = '20270116_leftover_guest_same_values.sql'
+const SAME_SQL = readFileSync(`${DIR}/${SAME_VALUES}`, 'utf8')
+const keptFunction = (sql: string) => {
+  const start = sql.indexOf('create or replace function private.leftover_guest_kept')
+  return sql.slice(start, sql.indexOf('\n$$;', start) + 4)
+}
 const GUEST = id(1)
 const ACCOUNT = id(2)
 const STRANGER = id(3)
@@ -32,6 +42,13 @@ for (const { name, sql } of schemaFiles()) {
   })
 }
 test.after(() => db.close())
+
+// The app's own code for a wine's row, through Vite: it reads the build's settings when it loads.
+const vite = await createServer({
+  configFile: false, envDir: false, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true }, define: { __HARNESS__: 'false' },
+})
+test.after(() => vite.close())
+const { wineFromRow, wineToRow } = (await vite.ssrLoadModule('/src/lib/wineDb.ts')) as typeof import('../src/lib/wineDb.ts')
 
 async function as<T>(who: string | null, run: () => Promise<T>, role = 'authenticated'): Promise<T> {
   await db.exec(`select set_config('request.jwt.claims', '${who ? JSON.stringify({ sub: who }) : ''}', false); set role ${role};`)
@@ -216,31 +233,20 @@ test('a dry run is what happens unless the setting is exactly "on": it counts, a
 const cut = (from: string, to: string): [string, string] => [from, to]
 const rule = (why: string) => cut(`return '${why}';`, 'null;')
 const CHANGED = cut('    or exists (select 1 from public.wines w where w.user_id = guest and greatest(w.created_at, w.updated_at) > move.handed_in_at)\n', '')
+/** The comparison without these columns. */
+const ignoring = (...columns: string[]) => cut(' as compared\n', `${columns.map((column) => ` - '${column}'::text`).join('')} as compared\n`)
 const WINE_RULES: Record<string, [string, string]> = {
-  name: cut('      and w.name = g.name\n', ''),
-  winery: cut('      and w.winery = g.winery\n', ''),
-  vintage: cut('      and coalesce(w.vintage, -1) = coalesce(g.vintage, -1)\n', ''),
-  status: cut('      and w.status = g.status\n', ''),
-  added: cut('      and w.added_at = g.added_at\n', ''),
   since: cut('      and w.created_at >= move.created_at\n', ''),
   sinceChange: cut('      and w.created_at >= greatest(g.created_at, g.updated_at)\n', ''),
-  score: cut('coalesce(w.rating_enjoyment, w.rating) = coalesce(g.rating_enjoyment, g.rating)\n', 'true\n'),
-  value: cut('coalesce(w.rating_value, 0) = coalesce(g.rating_value, 0)', 'true'),
-  again: cut('coalesce(w.rating_buy_again, 0) = coalesce(g.rating_buy_again, 0)', 'true'),
-  price: cut('round(coalesce(w.price, 0), 2) = round(coalesce(g.price, 0), 2)', 'true'),
-  glass: cut('coalesce(w.glass_price, 0) = coalesce(g.glass_price, 0)', 'true'),
-  triedOn: cut('w.tried_on is not distinct from g.tried_on', 'true'),
-  pours: cut('w.pours = g.pours', 'true'),
-  rated: cut('      and (not coalesce(g.rating_enjoyment, g.rating) > 0 or coalesce(w.rating_enjoyment, w.rating) > 0)\n', ''),
-  note: cut("      and (btrim(g.notes, blank) = '' or strpos(w.notes, btrim(g.notes, blank)) > 0)\n", ''),
+  same: cut('      and w.compared = g.compared\n', ''),
   once: cut('    where fit.id <> all (taken)\n', ''),
   photos: cut('      ) as copied\n', '      ) or true as copied\n'),
-  shown: cut(/ {8}where not exists \(\n {12}select 1 from unnest\(w\.photo_urls\)[\s\S]*?\n {10}\)\n {10}or not exists/.exec(SQL)![0], '        where not exists'),
-  stored: cut(/ {10}or not exists \(\n {12}select 1 from storage\.objects o[\s\S]*?\n {10}\)\n/.exec(SQL)![0], ''),
+  shown: cut(/ {8}where not exists \(\n {12}select 1 from unnest\(w\.photo_urls\)[\s\S]*?\n {10}\)\n {10}or not exists/.exec(SAME_SQL)![0], '        where not exists'),
+  stored: cut(/ {10}or not exists \(\n {12}select 1 from storage\.objects o[\s\S]*?\n {10}\)\n/.exec(SAME_SQL)![0], ''),
   missing: cut("return case when brought.fits is null and brought.without_photos then 'photo_missing' else 'wine_missing' end;", 'null;'),
 }
 const change = (sql: string, ...params: unknown[]) => () => db.query(sql, params)
-type Keep = [name: string, why: string, rule: [string, string], happens: () => Promise<unknown>]
+type Keep = [name: string, why: string, rule: [string, string] | [string, string][], happens: () => Promise<unknown>]
 /** The ticket is 60 days old, the account's row 50, and the move 40. */
 async function qaTimes() {
   await age(40)
@@ -262,7 +268,7 @@ const KEEPS: Keep[] = [
   ['someone reported the account that took the wines', 'reported', cut('r.target_user_id in (guest, account)', 'r.target_user_id = guest'), change(`insert into public.user_reports (reporter_id, target_user_id, reason) values ($1, $2, 'other')`, STRANGER, ACCOUNT)],
   ['someone else’s wine shows a photo of the guest’s', 'photo_needed', rule('photo_needed'), () => wine(STRANGER, 71, { photos: [P1] })],
   ['a wine held back for Pro', 'wine_missing', WINE_RULES.missing, change('delete from public.wines where id = $1', id(112))],
-  ['a wine held back for Pro, with the same bottle in the account from before', 'wine_missing', WINE_RULES.added, change('update public.wines set added_at = 7 where id = $1', id(112))],
+  ['a wine held back for Pro, with the same bottle in the account from before', 'wine_missing', ignoring('added_at'), change('update public.wines set added_at = 7 where id = $1', id(112))],
   ['a wine held back for Pro, with the same one from the same imported file in the account from before', 'wine_missing', WINE_RULES.since, async () => {
     // A dated wine's "added" time comes from the file, so both accounts have the same one.
     await db.query('delete from public.wines where id = $1', [id(112)])
@@ -282,31 +288,52 @@ const KEEPS: Keep[] = [
   }],
   ['their wine changed after the account’s row was made, under a ticket older than both', 'wine_missing', WINE_RULES.sinceChange, async () => {
     await qaTimes()
-    await earlier(`update public.wines set purchased_at = 'Enoteca', updated_at = now() - interval '45 days' where id = $1`, [id(12)])
+    await earlier(`update public.wines set purchased_at = 'Enoteca' where id in ($1, $2)`, [id(12), id(112)])
+    await earlier(`update public.wines set updated_at = now() - interval '45 days' where id = $1`, [id(12)])
   }],
+  // Criterion 2 of #1095: one thing differs, and the account's row is as it was added.
   ...([
-    ['a score', 'score', 'rating = 6, rating_enjoyment = 6'],
-    ['a value score', 'value', 'rating_value = 7'],
-    ['a buy-again score', 'again', 'rating_buy_again = 7'],
+    ['a score', 'rating_enjoyment', 'rating = 6, rating_enjoyment = 6'],
+    ['a value score', 'rating_value', 'rating_value = 7'],
+    ['a buy-again score', 'rating_buy_again', 'rating_buy_again = 7'],
     ['a price', 'price', 'price = 40'],
-    ['a price by the glass', 'glass', 'glass_price = 14'],
-    ['a tasting date', 'triedOn', `tried_on = '2026-11-02'`],
+    ['a price by the glass', 'glass_price', 'glass_price = 14'],
+    ['a price by the bottle', 'bottle_price', 'bottle_price = 40'],
+    ['a tasting date', 'tried_on', `tried_on = '2026-11-02'`],
     ['a later tasting', 'pours', `pours = '[{"triedOn":"2026-11-02"}]'`],
+    ['a type', 'type', `type = 'White'`],
+    ['a grape', 'varietal', `varietal = 'Cabernet Franc'`],
+    ['a region', 'region', `region = 'Loire'`],
+    ['where they bought it', 'purchased_at', `purchased_at = 'Enoteca'`],
+    ['tags', 'tasting_tags', `tasting_tags = '{smoky}'`],
+    ['a taste', 'taste', `taste = '{"body":4}'`],
+    ['who set the taste', 'taste_source', `taste_source = 'custom'`],
+    ['a removed note', 'notes', `notes = ''`],
+    ['a shortened note', 'notes', `notes = 'Cherry'`],
   ] as const).map(([what, column, set]): Keep => [
-    `the account’s row, unchanged since it was added, lacks ${what} of theirs`, 'wine_missing', WINE_RULES[column],
+    `the account’s row, unchanged since it was added, lacks ${what} of theirs`, 'wine_missing', ignoring(column),
     () => earlier(`update public.wines set ${set} where id = $1`, [id(12)]),
+  ]),
+  // Criterion 5: the account's own edit can't be told from a change that is only on the phone.
+  ...([
+    ['score', 'rating_enjoyment', 'rating = 6, rating_enjoyment = 6'],
+    ['note', 'notes', `notes = notes || ' Again in May.'`],
+    ['price', 'price', 'price = 40'],
+    ['date', 'tried_on', `tried_on = '2026-11-02'`],
+  ] as const).map(([what, column, set]): Keep => [
+    `its ${what} edited in the account since`, 'wine_missing', ignoring(column), change(`update public.wines set ${set} where id = $1`, id(112)),
   ]),
   ['the guest is banned', 'banned', rule('banned'), change(`update auth.users set banned_until = now() + interval '30 days' where id = $1`, GUEST)],
   ['the account that took the wines is banned', 'banned', rule('banned'), change(`update auth.users set banned_until = now() + interval '30 days' where id = $1`, ACCOUNT)],
   ['one wine declined, or removed from the account since', 'wine_missing', WINE_RULES.missing, change('delete from public.wines where id = $1', id(113))],
-  ['a wine that is someone else’s now', 'wine_missing', cut('      on w.user_id = account\n', '      on true\n'), change('update public.wines set user_id = $1 where id = $2', STRANGER, id(113))],
-  ['renamed in the account since', 'wine_missing', WINE_RULES.name, change(`update public.wines set name = 'Barolo Castiglione' where id = $1`, id(111))],
-  ['another producer', 'wine_missing', WINE_RULES.winery, change(`update public.wines set winery = '' where id = $1`, id(111))],
-  ['another vintage', 'wine_missing', WINE_RULES.vintage, change('update public.wines set vintage = 2020 where id = $1', id(111))],
-  ['a vintage where there was none', 'wine_missing', WINE_RULES.vintage, change('update public.wines set vintage = 2020 where id = $1', id(112))],
-  ['on the other list', 'wine_missing', WINE_RULES.status, change(`update public.wines set status = 'tried' where id = $1`, id(113))],
-  ['the rating isn’t there', 'wine_missing', WINE_RULES.rated, change('update public.wines set rating = 0, rating_enjoyment = 0 where id = $1', id(112))],
-  ['the note isn’t there', 'wine_missing', WINE_RULES.note, change(`update public.wines set notes = 'Cherry' where id = $1`, id(112))],
+  ['a wine that is someone else’s now', 'wine_missing', [cut('      on w.user_id = account\n', '      on true\n'), cut('      where x.user_id in (guest, account)\n', '')], change('update public.wines set user_id = $1 where id = $2', STRANGER, id(113))],
+  ['renamed in the account since', 'wine_missing', ignoring('name'), change(`update public.wines set name = 'Barolo Castiglione' where id = $1`, id(111))],
+  ['another producer', 'wine_missing', ignoring('winery'), change(`update public.wines set winery = '' where id = $1`, id(111))],
+  ['another vintage', 'wine_missing', ignoring('vintage'), change('update public.wines set vintage = 2020 where id = $1', id(111))],
+  ['a vintage where there was none', 'wine_missing', ignoring('vintage'), change('update public.wines set vintage = 2020 where id = $1', id(112))],
+  ['on the other list', 'wine_missing', ignoring('status'), change(`update public.wines set status = 'tried' where id = $1`, id(113))],
+  ['the rating isn’t there', 'wine_missing', ignoring('rating_enjoyment'), change('update public.wines set rating = 0, rating_enjoyment = 0 where id = $1', id(112))],
+  ['the note isn’t there', 'wine_missing', ignoring('notes'), change(`update public.wines set notes = 'Cherry' where id = $1`, id(112))],
   ['two of the same, and one arrived', 'wine_missing', WINE_RULES.once, () => wine(GUEST, 14, NOTED)],
   ['a photo that wasn’t copied: the wine still has the old address', 'photo_missing', WINE_RULES.photos, async () => {
     await db.query('update public.wines set photo_urls = $1 where id = $2', [[], id(111)])
@@ -320,7 +347,7 @@ const KEEPS: Keep[] = [
 
 /** The rules with one of them taken out. `part` may stand once only, or the wrong one could go. */
 async function without(cuts: [string, string] | [string, string][], check: () => Promise<void>) {
-  const body = SQL.slice(SQL.indexOf('create or replace function private.leftover_guest_kept'), SQL.indexOf('-- For the daily clean-scan-uploads.'))
+  const body = keptFunction(SAME_SQL)
   let less = body
   for (const [part, instead] of (typeof cuts[0] === 'string' ? [cuts] : cuts) as [string, string][]) {
     assert.equal(less.split(part).length, 2, `stands once: ${part}`)
@@ -357,20 +384,167 @@ test('kept (wine_missing): the ticket 60 days old, the account’s row 50, their
   await earlier(`update public.wines set rating = 6, rating_enjoyment = 6, price = 40, updated_at = now() - interval '45 days' where id = $1`, [id(12)])
   assert.deepEqual(await run(), KEPT('wine_missing'))
   // Two rules hold this one: either alone is enough.
-  const either = [WINE_RULES.sinceChange, WINE_RULES.score, WINE_RULES.price]
+  const either = [WINE_RULES.sinceChange, ignoring('rating_enjoyment', 'price')]
   await without(WINE_RULES.sinceChange, async () => assert.deepEqual(await run(), KEPT('wine_missing')))
   await without(either.slice(1), async () => assert.deepEqual(await run(), KEPT('wine_missing')))
   await without(either, async () => assert.deepEqual(await run(), DELETED))
 })
 
-test('scores, price and dates that are the same in both let the guest go, and so does a row the person changed afterwards', async () => {
+test('scores, price and dates that are the same in both let the guest go', async () => {
   const set = `set rating_value = 7, rating_buy_again = 6, price = 40.5, glass_price = 14, tried_on = '2026-11-02', pours = '[{"triedOn":"2026-12-01"}]'`
   await moved()
   await earlier(`update public.wines ${set} where id in ($1, $2)`, [id(12), id(112)])
   assert.deepEqual(await run(), DELETED)
-  await moved()
-  await db.query(`update public.wines ${set} where id = $1`, [id(112)])
+})
+
+/** With the rules as they were before #1095: shows that a case is one they got wrong. */
+async function before1095(check: () => Promise<void>) {
+  await db.exec(keptFunction(SQL))
+  try {
+    await check()
+  } finally {
+    await db.exec(keptFunction(SAME_SQL))
+  }
+}
+
+/** Wines with every field filled, as the app has them. Only the first has a photo, and only if asked. */
+const fullCellar = (photos: string[]): Wine[] => {
+  const tried: Wine = {
+    id: id(31), name: 'Barolo Castiglione', winery: 'Vietti', vintage: 2019, type: 'Red', varietal: 'Nebbiolo', region: 'Piedmont',
+    price: 48.5, glassPrice: 14.25, bottlePrice: 48.5, rating: 0, ratingEnjoyment: 8.5, ratingValue: 6, ratingScale: 10, ratingBuyAgain: 5,
+    notes: '  Tar, roses\nand smoke ', tastingTags: ['smoky', 'floral'], withFriendIds: [], comparedWithIds: [id(32)], purchasedAt: 'Enoteca',
+    triedOn: '2026-10-04', pours: [{ triedOn: '2026-11-02', id: id(41) }, { triedOn: null }], photos,
+    taste: { body: 4.5, tannin: 4, acidity: 3.75 } as Wine['taste'], tasteSource: 'custom', status: 'tried', addedAt: 1_790_000_000_001,
+  }
+  return [
+    tried,
+    { ...tried, id: id(32), name: 'House red', winery: '', vintage: null, glassPrice: 9, bottlePrice: null, price: 9, ratingValue: null, ratingBuyAgain: null, notes: '', photos: [], comparedWithIds: [id(31)], addedAt: 1_790_000_000_002 },
+    { ...tried, id: id(33), name: 'Sancerre', winery: 'Vacheron', type: 'White', ratingEnjoyment: 0, ratingValue: null, ratingBuyAgain: null, triedOn: null, pours: [], photos: [], comparedWithIds: [], tasteSource: 'typical', status: 'wishlist', addedAt: 1_790_000_000_003 },
+  ]
+}
+/** What the app sends, saved the way it saves. */
+async function save(owner: string, wines: Wine[], pref: RankingPreference = 'balanced') {
+  for (const each of wines) {
+    const row = wineToRow(owner, each, pref)
+    const columns = Object.keys(row)
+    await db.query(`insert into public.wines (${columns}) select ${columns} from jsonb_populate_record(null::public.wines, $1)
+      on conflict (id) do update set ${columns.map((column) => `${column} = excluded.${column}`)}`, [JSON.stringify(row)])
+  }
+}
+const load = async (owner: string) => (await db.query<{ row: WineRow }>('select to_jsonb(w) as row from public.wines w where user_id = $1 order by added_at', [owner])).rows.map(({ row }) => wineFromRow(row))
+/** A guest and an account, with wines written by the app. The guest's were last changed 60 days ago. */
+async function byTheApp(guests: Wine[], accounts: () => Promise<unknown>) {
+  before = () => undefined
+  done.length = 0
+  await db.exec('delete from auth.users; delete from storage.objects; delete from private.guest_photo_moves;')
+  await person(GUEST, true)
+  await person(ACCOUNT, false)
+  await save(GUEST, guests)
+  await earlier(`update public.wines set created_at = now() - interval '60 days', updated_at = now() - interval '60 days' where user_id = $1`, [GUEST])
+  const ticket = await ask(GUEST)
+  await accounts()
+  assert.equal(await handIn(ACCOUNT, ticket), true)
+  assert.equal(await finish(ACCOUNT, ticket), true)
+  await age(31)
+}
+/** As the app brings wines over: read, given an id of the account's, and saved there. */
+const bring = async (pref: RankingPreference = 'balanced') =>
+  save(ACCOUNT, (await load(GUEST)).map((each) => ({ ...each, id: each.id.replace('0000000000', '0000000001'), withFriendIds: [] })), pref)
+const GUESTS_PHOTO = file(GUEST, 31, 21)
+const COPY = `${ACCOUNT}/${id(131)}/${id(21)}.jpg`
+async function copyPhotos() {
+  await stored(COPY)
+  await db.query('update public.wines set photo_urls = $1 where id = $2', [[at(COPY)], id(131)])
+}
+
+// Criterion 1 of #1095.
+for (const [what, happens] of [
+  ['an edit', () => db.query(`update public.wines set notes = 'For Sunday' where user_id = $1`, [ACCOUNT])],
+  ['a preference save of every wine', async () => save(ACCOUNT, await load(ACCOUNT), 'value_first')],
+  ['a photo copy', copyPhotos],
+] as [string, () => Promise<unknown>][]) {
+  test(`kept (wine_missing): their change waits on the phone for Pro, and the account’s own copy from the same file had ${what} since`, async () => {
+    const [imported] = fullCellar([])
+    const set = () => byTheApp([{ ...imported, notes: '', ratingEnjoyment: 9.5, price: 52, bottlePrice: 52 }], async () => {
+      // The account imports the same file after the guest's change. The guest's wine finds no room, and waits.
+      await save(ACCOUNT, [{ ...imported, id: id(131) }])
+      await happens()
+    })
+    await set()
+    const all = await snapshot()
+    assert.deepEqual(await run(), KEPT('wine_missing'))
+    assert.equal(await snapshot(), all)
+    await before1095(async () => assert.deepEqual(await run(), DELETED, 'the chain of #1095'))
+  })
+}
+
+// Criteria 3 and 4.
+for (const pref of ['balanced', 'value_first'] as const) {
+  for (const photos of [[], [at(GUESTS_PHOTO)]]) {
+    test(`an ordinary move of full wines still lets the guest go: ${photos.length ? 'with' : 'without'} photos, the account’s preference ${pref}`, async () => {
+      const move = async () => {
+        await bring(pref)
+        if (photos.length) await copyPhotos()
+      }
+      await byTheApp(fullCellar(photos), move)
+      const ratings = (owner: string) => one<string>(`select string_agg(rating::text, ' ' order by added_at) from public.wines where user_id = $1`, [owner])
+      assert.equal(await ratings(GUEST) === await ratings(ACCOUNT), pref === 'balanced')
+      assert.deepEqual(await run(), DELETED)
+      // And after the account saved every wine again, before or after its photos were copied.
+      await byTheApp(fullCellar(photos), async () => {
+        await move()
+        await save(ACCOUNT, await load(ACCOUNT), pref)
+      })
+      assert.deepEqual(await run(), DELETED)
+      await byTheApp(fullCellar(photos), async () => {
+        await bring(pref)
+        await save(ACCOUNT, await load(ACCOUNT), 'taste_first')
+        if (photos.length) await copyPhotos()
+      })
+      assert.deepEqual(await run(), DELETED)
+    })
+  }
+}
+
+test('two identical wines of the guest need two in the account', async () => {
+  const [full] = fullCellar([])
+  const twice = [full, { ...full, id: id(34) }]
+  await byTheApp(twice, async () => save(ACCOUNT, [{ ...full, id: id(131) }]))
+  assert.deepEqual(await run(), KEPT('wine_missing'))
+  await byTheApp(twice, async () => bring())
   assert.deepEqual(await run(), DELETED)
+})
+
+test('a column added to wines later is compared without anyone naming it', async () => {
+  await db.exec('alter table public.wines add column shelf text')
+  try {
+    await moved()
+    await earlier(`update public.wines set shelf = 'top' where id = $1`, [id(12)])
+    assert.deepEqual(await run(), KEPT('wine_missing'))
+    await without(ignoring('shelf'), async () => assert.deepEqual(await run(false), { ...NOTHING, dryRun: true, due: 1 }))
+    await earlier(`update public.wines set shelf = 'top' where id = $1`, [id(112)])
+    assert.deepEqual(await run(), DELETED)
+  } finally {
+    await db.exec('alter table public.wines drop column shelf')
+  }
+})
+
+test('kept (unreadable): an error while looking', async () => {
+  await moved()
+  await without(cut('from public.wines x\n', 'from public.wines_gone x\n'), async () => assert.deepEqual(await run(), KEPT('unreadable')))
+  assert.deepEqual(await run(), DELETED)
+})
+
+test('two cellars of 1,500 wines added at the same moment are compared in good time', async () => {
+  await moved()
+  for (const [owner, from] of [[GUEST, 10_000], [ACCOUNT, 20_000]] as const) {
+    await earlier(`insert into public.wines (id, user_id, name, type, rating, added_at) select ('00000000-0000-4000-8000-' || lpad(($2 + n)::text, 12, '0'))::uuid, $1, 'Wine ' || n, 'Red', 7, 1 from generate_series(1, 1500) n`, [owner, from])
+  }
+  await earlier(`update public.wines set created_at = now() - interval '60 days', updated_at = now() - interval '60 days' where user_id = $1`, [GUEST])
+  const started = performance.now()
+  assert.deepEqual(await run(false), { ...NOTHING, dryRun: true, due: 1 })
+  const took = performance.now() - started
+  assert.ok(took < 5000, `${Math.round(took)} ms`)
 })
 
 test('kept (too_soon): handed in 29 days ago, in the list and when asked about that guest', async () => {
@@ -436,14 +610,11 @@ test('something that fails while a guest is checked keeps that one only', async 
   assert.deepEqual([await exists(GUEST), await exists(GUEST_2)], [true, false])
 })
 
-test('what may differ: the note grew, the wine was rated again, more photos, two of the same that both arrived', async () => {
+test('what may differ: blanks around a note, what isn’t a price or a score, the worked-out rating, the guest’s own ids, more photos', async () => {
   await moved()
-  await db.query(`update public.wines set notes = 'Day one: Cherry, and smoke. Day two: better', rating = 3, rating_enjoyment = 3 where id = $1`, [id(112)])
+  await earlier(`update public.wines set price = 12.345, rating_value = 0, glass_price = 0, compared_with_ids = array[$1], with_friend_ids = array[$2]::uuid[] where id = $3`, [id(11), STRANGER, id(12)])
+  await earlier(`update public.wines set price = 12.35, notes = 'Cherry, and smoke', rating = 3 where id = $1`, [id(112)])
   await db.query('update public.wines set photo_urls = $1 || photo_urls where id = $2', [[at(file(ACCOUNT, 111, 29))], id(111)])
-  await wine(GUEST, 14, { ...NOTED, notes: '' })
-  await wine(GUEST, 15, { ...NOTED, notes: 'Cherry' })
-  await wine(ACCOUNT, 114, { ...NOTED, notes: 'Cherry pie' })
-  await wine(ACCOUNT, 115, { ...NOTED, notes: '' })
   assert.deepEqual(await run(), DELETED)
 })
 
@@ -709,4 +880,41 @@ test('the check in the file, running it twice, and the undo', async () => {
   assert.deepEqual(await state(), none)
   assert.deepEqual(await rules(), rulesBefore)
   await fresh.close()
+})
+
+test('the migration of #1095: its check as it stands, running it twice, and the undo', async () => {
+  const check = /\/\*\n([\s\S]*?)\*\//.exec(SAME_SQL)![1]
+  const fresh = await PGlite.create()
+  for (const { name, sql } of schemaFiles(SAME_VALUES)) if (name !== SAME_VALUES) await fresh.exec(sql)
+  const state = async () => {
+    await fresh.exec('begin read only')
+    const { rows } = await fresh.query(check)
+    await fresh.exec('commit')
+    return rows[0]
+  }
+  const rules = async () => (await fresh.query<{ kind: string; name: string }>(RULES_SQL)).rows
+  const rulesBefore = await rules()
+  const old = { functions: 1, same_values: false, edited_rows_pass: true, open_to_app_users: 0, without_empty_path: 0, new_columns: null, guests: {} }
+  const now = { ...old, same_values: true, edited_rows_pass: false }
+  assert.deepEqual(await state(), old)
+  await fresh.exec(SAME_SQL)
+  assert.deepEqual(await state(), now)
+  const applied = await rules()
+  const changed = applied.filter((rule, n) => JSON.stringify(rule) !== JSON.stringify(rulesBefore[n]))
+  assert.equal(applied.length, rulesBefore.length)
+  assert.deepEqual(changed.map(({ kind, name }) => `${kind} ${name}`), ['function private.leftover_guest_kept(private.guest_photo_moves)'])
+  await fresh.exec(SAME_SQL)
+  assert.deepEqual(await rules(), applied)
+  await fresh.exec(keptFunction(SQL))
+  assert.deepEqual(await state(), old)
+  assert.deepEqual(await rules(), rulesBefore)
+  await fresh.exec('alter table public.wines add column shelf text')
+  assert.deepEqual(await state(), { ...old, new_columns: 'shelf' })
+  await fresh.close()
+  // With a guest to look at.
+  await moved()
+  const counts = async () => (await db.query<{ guests: unknown }>(check)).rows[0].guests
+  assert.deepEqual(await counts(), { due: 1 })
+  await db.query('update public.wines set price = 40 where id = $1', [id(112)])
+  assert.deepEqual(await counts(), { wine_missing: 1 })
 })

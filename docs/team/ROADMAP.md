@@ -9,7 +9,7 @@ Updated 2027-01-01 (Friday clean-up). 30 days left. What blocks release is the o
 - **Store accounts and submission, #321 (p0, Matt).** The critical path. The D-U-N-S number arrived 2026-12-31. Next: ask Apple to convert the account to the company, then open the Google Play account. If the Apple account isn't ready on 2027-01-15, the date moves, and iPhone releases without waiting for Android (Matt, 2026-12-24).
 - **TestFlight build 132** (2027-01-01, `cfd4a460`) has the six redesigned screens, the 6-digit email code and the import fixes. Matt's look at the new screens is on his to-do list. Merged after it, so waiting for the next build: #1049, #1118, #998 Part A and the bookmark on "Save to try".
 - **Approved by Matt 2027-01-01, still open:**
-  - #1030 and #1023 A leftover guest account is deleted 30 days after its wines moved (PR #1079; migration live). Left: the merge and two function deploys. It starts as a dry run, and #1095 (p1) comes before deletion is turned on.
+  - #1030 and #1023 A leftover guest account is deleted 30 days after its wines moved (PR #1079; migration live). Left: the merge and two function deploys. It starts as a dry run, and the migration of #1095 (p1, `20270116`) is applied before deletion is turned on.
   - #998 Part B The Pro sheet says unrated wines come in too (PR #1124). Left: the merge. Leftover: #1125.
 - **Waiting on Matt:** #828 (p1) a private place for reported files (PR #1067; migration live). He saves its secret and approves the privacy sentence in a new chat; then merge, deploy and a test with harmless files. Needed before launch.
 - **Next to build:**
