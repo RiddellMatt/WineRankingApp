@@ -73,7 +73,7 @@ export function StatsTeaser({ wines, rankingPreference, onUpgrade, onLogWine }: 
           <h2>Your palate, decoded</h2>
           <p className="stats-teaser-hook">{hook}</p>
           <p className="stats-teaser-sub">
-            See your best-value bottles, how each price range rates, and your taste by type, region, and grape with{' '}
+            See your best-value bottles, how each price range rates, and your taste by type, country, and grape with{' '}
             {APP_NAME_PRO}.
           </p>
           <button type="button" className="btn primary" onClick={onUpgrade}>

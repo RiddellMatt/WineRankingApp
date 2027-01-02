@@ -45,6 +45,6 @@ From `docs/RELEASE_EVALUATION.md` (the `#` numbers below are its item numbers). 
 | 23 | A wine card grows into its detail sheet (View Transitions, iOS 18+; older iOS keeps the slide-up) | ✅ ⏳ device check |
 | 32 | Siri and Shortcuts: "Scan a wine list in Decanti" opens the Add tab (`ios/App/App/DecantiShortcuts.swift`) | ✅ ⏳ device check |
 | 31 | Home-screen widget with your #1 wine and streak | Code ready in `ios/DecantiWidget/`; needs an App Group and a widget target first (`mobile/WIDGET_SETUP.md`) |
-| 33 | Value on Stats: does spending more pay off, and places with great wine for less (`lib/valueInsights.ts`) | ✅ |
+| 33 | Value on Stats: does spending more pay off (`lib/valueInsights.ts`). "Great wine for less" was dropped in #1116 | ✅ |
 | 34 | Share my top 10: a public page with a snapshot of the list, under the tried list (`top-list` function) | ✅ live |
 | Other | Back from Subscription (reached from "See plans") bounced straight back to it | ✅ fixed |

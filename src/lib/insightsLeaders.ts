@@ -1,5 +1,5 @@
 import { compositeScore, wineEnjoyment, wineValueScore } from './ranking'
-import { formatScoreOutOf } from './scoreScale'
+import { formatScore } from './scoreScale'
 import { formatDollars, resolveWinePrices, type WinePriceServing } from './winePrice'
 import type { RankingPreference, Wine } from '../types'
 
@@ -53,11 +53,26 @@ export function formatInsightWinePrice(wine: Wine, kind: InsightsLeaderKind): st
   return `${formatDollars(price.amount)} ${price.serving}`
 }
 
-/** "$140 bottle, 9.25/10", or the price alone while the wine has no score. */
-export function splurgeLabel(wine: Wine, rankingPreference: RankingPreference): string {
-  const price = formatInsightWinePrice(wine, 'splurge')
+/**
+ * "$140 bottle, you gave it 9.25", or the price alone while the wine has no
+ * score. A value rating makes the cellar score another number: then both.
+ */
+export function pickLabel(wine: Wine, kind: InsightsLeaderKind, rankingPreference: RankingPreference): string {
+  const price = formatInsightWinePrice(wine, kind)
+  const enjoyment = wineEnjoyment(wine)
   const score = compositeScore(wine, rankingPreference)
-  return score > 0 ? `${price}, ${formatScoreOutOf(score)}` : price
+  if (!(enjoyment > 0)) return price
+  if (formatScore(score) === formatScore(enjoyment)) return `${price}, you gave it ${formatScore(enjoyment)}`
+  return `${price}, scored ${formatScore(score)} (${formatScore(enjoyment)} for enjoyment)`
+}
+
+/** How many other wines are level with the pick, so a tie isn't shown as a winner. */
+export function pickTies(wines: Wine[], kind: InsightsLeaderKind, rankingPreference: RankingPreference): number {
+  const ranked = topInsightWines(wines, kind, rankingPreference, wines.length)
+  const { serving } = valueCohort(ranked)
+  const measure = (wine: Wine) =>
+    kind === 'splurge' ? (highestSpend(wine)?.amount ?? 0) : valueRatio(wine, serving, rankingPreference)
+  return ranked.length === 0 ? 0 : ranked.filter((wine) => measure(wine) === measure(ranked[0]!)).length - 1
 }
 
 export function topInsightWines(
