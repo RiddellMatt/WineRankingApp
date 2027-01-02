@@ -514,8 +514,8 @@ test("an account's login saved since the app opened stays replaced by the next a
   assert.equal(onPhone()?.user.id, 'next')
 })
 
-test('a storage call that never answers holds up no later sign-in or removal, and landing late undoes none (#1161)', async () => {
-  // Each is a call that gets no answer until `land`, which then makes its change, or gives what it had read.
+test('a storage call that never answers holds up no later sign-in or removal, and a read answered late undoes none (#1161)', async () => {
+  // Each is a call that gets no answer. A read is answered in the end, by `land`, with what it had read.
   const stuck = async (call: 'setItem' | 'removeItem' | 'getItem', then: 'sign in' | 'sign out') => {
     const logins = [session(3600, 'before'), session(3600, 'next')]
     let land = () => {}
@@ -546,12 +546,45 @@ test('a storage call that never answers holds up no later sign-in or removal, an
     assert.ok(done, `${call} stuck, ${then}`)
     const left = then === 'sign in' ? 'next' : undefined
     assert.equal(onPhone()?.user.id, left, `${call} stuck, ${then}`)
+    if (call !== 'getItem') return
     land()
     await first
     await later(20)
-    assert.equal(onPhone()?.user.id, left, `${call} landed after ${then}`)
+    assert.equal(onPhone()?.user.id, left, `${call} answered after ${then}`)
   }
   await Promise.all((['setItem', 'removeItem', 'getItem'] as const).flatMap((call) => (['sign in', 'sign out'] as const).map((then) => stuck(call, then))))
+})
+
+test("a sign-in reported as failed isn't left saved (#1161)", async () => {
+  const { disk, storage } = phoneStorage(session(3600, 'earlier'))
+  let writes = 0
+  const phone = createSavedSession(() => storage, KEY).keepingStorage({ ...storage, setItem: async (k: string, v: string) => {
+    const write = ++writes
+    // The first is answered late, after the second has had its turn and failed.
+    if (write === 1) await later(5500)
+    if (write === 2) {
+      await later(1000)
+      throw new Error('full')
+    }
+    await storage.setItem(k, v)
+  } })
+  const first = phone.setItem(KEY, JSON.stringify(session(3600, 'before')))
+  await assert.rejects(async () => phone.setItem(KEY, JSON.stringify(session(3600, 'next'))), /full/)
+  await first
+  await later(20)
+  assert.equal(JSON.parse(disk.get(KEY)!).user.id, 'before')
+})
+
+test("a login whose save gets no answer is still replaced by the next account's (#1161)", async () => {
+  const { disk, storage } = phoneStorage(session(3600, 'earlier'))
+  let writes = 0
+  const phone = createSavedSession(() => storage, KEY).keepingStorage({ ...storage, setItem: (k: string, v: string) => (++writes === 1 ? new Promise<void>(() => {}) : storage.setItem(k, v)) })
+  const before = JSON.stringify(session(3600, 'before'))
+  void phone.setItem(KEY, before)
+  await phone.setItem(KEY, JSON.stringify(session(3600, 'next')))
+  // As auth-js saves it again after a change to that account, sent before.
+  await phone.setItem(KEY, before)
+  assert.equal(JSON.parse(disk.get(KEY)!).user.id, 'next')
 })
 
 test("the new password screen stays when the older login's end is heard late (#1161)", async () => {

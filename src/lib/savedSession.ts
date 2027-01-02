@@ -91,32 +91,8 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
       }
     })
   }
-  /** Counts the changes asked of the saved login, and `wanted` is what the newest leaves there. */
-  let changes = 0
-  let wanted: string | null | undefined
-  const put = async (phone: SupportedStorage, value: string | null) => {
-    if (value === null) await phone.removeItem(key)
-    else await phone.setItem(key, value)
-  }
-  /**
-   * Saves or removes the login. One that finishes after a newer change was asked for may have landed over it, so the
-   * newer one is put again: a late call never leaves an older login, or none, in a newer one's place.
-   */
-  async function change(phone: SupportedStorage, value: string | null): Promise<void> {
-    let mine = ++changes
-    const before = wanted
-    wanted = value
-    try {
-      await put(phone, value)
-    } catch (error) {
-      if (mine === changes) wanted = before
-      throw error
-    }
-    while (mine !== changes && wanted !== undefined) {
-      mine = changes
-      await put(phone, wanted)
-    }
-  }
+  /** Counts the saves asked for: a read that one started after may be out of date. */
+  let saves = 0
   const isEnded = (token: string | undefined): boolean => token !== undefined && (ended.has(token) || isEnded(renewedFrom.get(token)))
   /** One for each wait below: stops it if its account was signed out. */
   const waiting = new Set<() => void>()
@@ -260,7 +236,8 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
     if (savesGuest) savedGuests.add(id)
     if (session && id) owners.set(session.refresh_token, id)
     try {
-      await change(phone, value)
+      saves++
+      await phone.setItem(key, value)
     } catch (error) {
       // The account from before is still the saved one, so it goes on.
       for (const token of older) replaced.delete(token)
@@ -274,12 +251,12 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
    * login and another is saved by now (#1161). So only a saved login that is itself over goes, or one auth-js can't use.
    */
   async function removeIfOver(phone: SupportedStorage): Promise<void> {
-    const seen = changes
+    const seen = saves
     const saved = await read()
     // Read too late to speak for what is there now.
-    if (seen !== changes) return
+    if (seen !== saves) return
     if (saved?.expires_at !== undefined && !isEnded(saved.refresh_token) && !over.has(signInOf(saved.access_token))) return
-    await change(phone, null)
+    await phone.removeItem(key)
   }
 
   /** Notes which sign-in a request ends, or its answer calls dead. */
@@ -401,14 +378,14 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
       sent = null
       lastFailed = false
       for (const look of waiting) look()
-      await change(storage(), null)
+      await storage().removeItem(key)
 
       const tellAuth = async () => {
         await auth.initialize()
         // Someone has signed in since.
         if (await exists()) return
         // Again, for a refresh that was being saved during the first. With nothing saved, auth-js sends nothing.
-        await change(storage(), null)
+        await storage().removeItem(key)
         await auth.signOut({ scope: 'local' })
       }
       const tellServer = async () => {
