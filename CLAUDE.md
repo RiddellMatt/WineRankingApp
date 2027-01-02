@@ -98,6 +98,6 @@ Codemagic's `ios-sim-screens` (iOS simulator, about 8–12 build minutes on one 
 
 ## Checks before a pull request
 
-- `npx tsc -b`, `npm test`, `npm run lint` (warnings shouldn't go up) and `npm run build`.
+- `npx tsc -b`, `npm test`, `npm run lint` (warnings shouldn't go up) and `npm run build`. `npm test` leaves out slow tests whose files you didn't change, and says which; `main` and `TEST_ALL=1` run all (`scripts/test-selection.mjs`).
 - Work on a branch, and open the pull request as a draft.
 - On a pull request, CI runs types, tests and lint (`.github/workflows/pr-checks.yml`, job `checks`) and the gate label check (`gate`); when only Markdown changed, `checks` runs just the tests that read the docs, and `gate` is skipped if it is all in `docs/`. Before you cite CI as evidence, name the checks that ran on that commit: `gh api repos/RiddellMatt/WineRankingApp/commits/<sha>/check-runs`.

@@ -35,16 +35,77 @@ Nothing wrong: change nothing. Someone in danger: contact the police first.
 
 ## Anything sexual about a child
 
-Don't download, copy or forward it, and open it no more than you must. **Delete no file and no account.**
+Don't download, copy or forward it, and open it no more than you must. **Delete no file and no account by hand** before step 8.
 
-1. Suspend the account.
-2. Move every file concerned (wine photo, profile photo, share card) within its bucket to a new folder `held-` plus a long random string. Storage > the file > Move. The old address can keep working from caches for about an hour, and the new one opens for anyone who has it, so keep the new paths in your own notes only.
-3. Write the old text in the alert's email thread, never the new paths. Then clear text and delete rows as under "Do it", but delete no file: skip every step there that deletes one.
-4. Report it to the [NCMEC CyberTipline](https://report.cybertip.org). What [18 U.S.C. 2258A](https://www.law.cornell.edu/uscode/text/18/2258A) asks (Matt took this as our answer on 2026-12-30; read by Claude, no lawyer has checked it, and state law was not looked at):
+1. Suspend the account (under "Do it").
+2. Straight away, hold its files as evidence, and take the ones concerned off their public address: "Hold evidence" below. Do this before you clear any text: the record it keeps is a copy of the rows as they are at that moment.
+   - **Check for a linked account.** Wines can move from a guest into an account, which copies their photos. In the SQL Editor:
+
+     ```sql
+     select guest_id, account_id from private.guest_photo_moves
+     where guest_id = 'ACCOUNT ID' or account_id = 'ACCOUNT ID';
+     ```
+
+     For each other ID it shows, look in Storage > `wine-photos` for the same photo under that ID: same wine folder, same file name. Don't open or preview it. Add it to both `extra` and `remove`, and run again.
+3. An hour later, run it again without `remove`. An open app can still upload for about an hour after the suspension.
+   - **A new file stays public, and the run still answers `"ok": true`.** So check for new files yourself. In Storage, look in the folder named with the account ID in `avatars`, `wine-photos`, `share-cards` and `ai-scan-uploads`, and in the folders inside it, for anything added or changed since your first run. A file replaced under the same name, such as the profile photo, may keep its old added date, so go by the last modified date too. Don't open or preview a file.
+   - To remove one from public view, run step 2 again with it in `remove`, written as its bucket, folders and file name. It is moved into `evidence`, not deleted.
+4. Once a run has answered `"ok": true`, or named only `missing` files, clear text and delete rows as under "Do it", but skip every step there that deletes a file. To take another file down, run step 2 again with it in `remove`.
+5. Report it to the [NCMEC CyberTipline](https://report.cybertip.org). What [18 U.S.C. 2258A](https://www.law.cornell.edu/uscode/text/18/2258A) asks (Matt took this as our answer on 2026-12-30; read by Claude, no lawyer has checked it, and state law was not looked at):
    - **What:** apparent child sexual abuse images, and the related crimes the law lists, once we actually know of them. We don't have to scan or monitor.
    - **How fast:** as soon as reasonably possible. Do it the same day.
-   - **Keep:** everything in the report, and files that give it context, for 1 year after reporting, in a secure place that only people who need it can open. The `held-` folder in step 2 is not that place; the private one (#828) must be ready before launch.
+   - **Keep:** everything in the report, and files that give it context, for 1 year after reporting, in a secure place that only people who need it can open. That is the `evidence` bucket.
    - After a real report, call a lawyer.
+6. Run it once more with `"ncmec_reported_on": "YYYY-MM-DD"`, so the year counts from that day. Typed the wrong day? Run it again with the right one. The latest day counts, and a day too early never shortens the year.
+7. Put a dated reminder in the owner to-do list for a year and a day after the NCMEC report. That list is public: write only "Reports: check the evidence bucket", with no report ID, name or reason.
+8. To delete the account as well (leaving it suspended is fine too):
+   1. Check that it has been suspended for at least an hour, so nothing new can arrive, and that steps 5 and 6 are done. Note the report ID: the report's row goes with the account, and the evidence folder has that name.
+   2. Hold evidence once more, without `remove`. Go on only if it answers `"ok": true`, or `"run_again": false` with only `missing` files.
+   3. Follow "Delete an account" under "Do it", all of it. You can now delete the account's folder in each of the four buckets whole, without listing any file: a copy of everything in them is in `evidence`. Delete nothing in `evidence` itself.
+   4. A friend's card or a photo in another account's folder doesn't go with the account. Take those down with `extra` and `remove` (below), before or after.
+
+## Hold evidence
+
+**Use it only for** sexual content involving a child, and for what police ask us in writing to preserve. Everything else follows the table above: holding more means more personal data to guard.
+
+**Who may open it:** only Matt, and his Supabase login has two-factor sign-in on. Nobody else, unless this file names them. Anyone with access to the Supabase project, and anything holding its server key, could technically read it, so give out neither. No AI session lists or opens what is in the `evidence` bucket, or is given the function's secret.
+
+**What it does:** the `hold-evidence` function copies every file in the account's folders (`avatars`, `wine-photos`, `share-cards`, `ai-scan-uploads`) and every photo its wines name to a private bucket, one folder per report. Nobody downloads or opens a file: to check that a copy is whole, the function asks Storage for its first byte, and the answer says how long it is. An original you take down is not deleted but moved into the same private folder. It keeps a record of the report, profile, wines, shares, email and sign-up time, which stays when the account or its rows are deleted.
+
+**Run it:** Supabase > Edge Functions > `hold-evidence` > Test. Method POST, a header `x-evidence-secret` with the secret from your password manager, and this body:
+
+```json
+{
+  "report_id": "THE REPORT ID FROM THE ALERT",
+  "remove": ["wine-photos/ACCOUNT ID/WINE ID/PHOTO ID.jpg"],
+  "extra": ["share-cards/FRIEND ID/SHARE ID.png"]
+}
+```
+
+- `remove` (optional): the originals to take down. Each goes only after its copy is confirmed by its real size. A file is written as its bucket and path: what follows `/public/` in its address, up to any `?`. For a wine photo that is in `photo_urls` in the query above.
+- `extra` (optional): files outside the account's folders, such as a card a friend shared of the wine (the query under "Shared links" finds them). To take one down, put it in `remove` as well. The same goes for a photo in another account's folder.
+- Police asked, and nobody reported the account: first add a row in Table Editor > `user_reports`, with the account as `target_user_id`, a test account as `reporter_id` and `other` as the reason, and use its ID.
+
+**Read the answer.** It holds counts only. Which files they are is in the newest file in `evidence` > report ID > `results`.
+
+| In the answer | Meaning | Do |
+|---|---|---|
+| `"ok": true` | Everything is held, and everything in `remove` is gone | Nothing |
+| `"run_again": true` | Something isn't held, checked or removed yet. Nothing was lost by it | Run the same again. It goes on where it stopped and never overwrites what is held. After three times, leave the original and ask Claude, with the answer only |
+| `missing` | Gone before it could be copied, for example because the person deleted it. Or, rarely, it was replaced just as it was being copied, so the run can't say which version the copy is: that copy stays in the report's folder but isn't counted as held. Running it again changes neither | Write it down for the NCMEC report, and say that a copy may exist |
+| `extra_not_found` | A path in `extra` names no file | Check it for a typing mistake |
+| `not_removed`, without `run_again` | A path in `remove` that isn't a held file of this account, or isn't in `extra` too | Check the path |
+| `"error": "Unauthorized"` | The secret is missing or wrong. Nothing was done | Check the header's name, `x-evidence-secret`, and copy the secret again from your password manager. Still refused: ask Claude, without pasting the secret |
+| `"error": "Stopped: there is no such report..."` | The report ID is wrong, or the account was deleted before anything was held. Nothing was done | Check the ID against the alert. If it is right, don't run it again: write down for the NCMEC report that the files were gone |
+| `"error": "Stopped: ..."`, anything else | One step failed. What was already held stays held, and no original went without a confirmed copy | Run the same again. After three times, ask Claude, with the answer only |
+| Any other `"error"` | The body has a mistake, and the text says where. Nothing was done | Correct it and run it again |
+| No answer, or an error about time or resources, after about two and a half minutes | It was cut off. What was already held stays held, and no original went without a confirmed copy | Run the same again: it goes on where it stopped. After three times, ask Claude |
+
+A removed file's public address can still answer from caches for about an hour.
+
+**How long:** the newest file in `records` has the day in `keep_until`: a year after the NCMEC report, or after the user's report if none was sent. After that day, delete the report's folder in Storage > `evidence`, unless police or NCMEC have asked us to keep it. Nothing deletes it by itself.
+
+**How this fits the law's "secure" and the NIST Cybersecurity Framework, in plain terms:** a written procedure (this page), as few people as possible, storage that Supabase encrypts, and a record of each hold. We don't claim to be certified or compliant.
 
 ## Do it
 
