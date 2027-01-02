@@ -11,6 +11,8 @@ import { APPLE_SIGN_IN_CANCELLED, hasNativeAppleSignIn } from '../lib/appleSignI
 import { dismissKeyboard, focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
 import { CODE_SAVED_NOTHING, CODE_WAIT_SECONDS, secondsToWait, type EmailCodeFlow } from '../lib/emailCode'
+import { SHARED_FILE_WORDS } from '../lib/sharedFile'
+import { useSharedFile } from '../lib/useSharedFile'
 import { COULD_NOT_REACH, EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED, RESET_CODE_FAILED } from '../lib/supabaseConfig'
 import { fitNotice } from '../lib/noticeRoom'
 import { holdOfflineRoom } from '../lib/offlineRoom'
@@ -100,6 +102,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     endedNotice,
   } = useAuth()
   const isSheet = Boolean(save)
+  const sharedFile = useSharedFile()
   const phone = usePhoneAuthLayout()
   const [referralCode, setReferralCode] = useState(loadRememberedReferralCode)
   // A code this person still has to enter, from before the app or the sheet was closed (#931).
@@ -707,6 +710,12 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
         )}
 
         <div className="auth-commit">
+          {/* For as long as the file waits. Not a toast: that covered the email form (#940). */}
+          {!save && !alone && (
+            <div className="auth-shared-file" role="status">
+              {sharedFile && <p className="auth-info">{SHARED_FILE_WORDS.signedOut}</p>}
+            </div>
+          )}
           {!save && !showEmail && noticeSlot}
           {configError && <p className="form-error auth-config-error">{configError}</p>}
 

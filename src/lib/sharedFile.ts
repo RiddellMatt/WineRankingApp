@@ -45,6 +45,15 @@ export function takeSharedFile(): SharedFile | null {
   return taken
 }
 
+/**
+ * Forgets the file, one still being read too: whoever comes next must not see it.
+ * `receiveSharedFile` deletes its copy all the same.
+ */
+export function dropSharedFile(): void {
+  lastId++
+  if (waiting) setWaiting(null)
+}
+
 function pathParts(address: string): string[] {
   const path = address.replace(/^file:\/\//i, '').replace(/[?#].*$/, '')
   return path.split('/').filter(Boolean).map((part) => {

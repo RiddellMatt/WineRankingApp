@@ -18,16 +18,45 @@ export const check = async () => {
     const toast = (page) => page.locator('.toast')
 
     await withApp({ account: 'signed-out', phone: 'ios', ...look }, async (page) => {
+      const line = page.locator('.auth-shared-file p')
+      const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' })
+      const legal = ['Privacy policy', 'Terms of use'].map((name) => page.getByRole('link', { name }))
+      /** At large text the form is longer than a small phone: each is reached by scrolling to it. */
+      const inReach = async (what, ...controls) => {
+        for (const control of controls) {
+          await control.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+          assert.ok(await reachable(control), `${at}: ${what}, ${control} is covered`)
+        }
+      }
       for (const offline of [false, true]) {
+        const where = offline ? 'offline' : 'online'
         await page.context().setOffline(offline)
         if (offline) await page.locator('.offline-banner').waitFor()
         await shareFile(page, importFile(3))
-        await toast(page).getByText('Your file is ready.').waitFor()
+        await line.getByText("Your file is ready. Sign in or tap Try it first, and we'll open it.", { exact: true }).waitFor()
         await later(400)
-        await shot(page, offline ? 'welcome-offline' : 'welcome')
-        assert.ok(await reachable(toast(page)), `${at}: the message isn't on screen whole${offline ? ', offline' : ''}`)
-        for (const button of [...WAYS_IN, 'Continue with email']) assert.ok(await reachable(page.getByRole('button', { name: button })), `${at}: "${button}" is covered${offline ? ', offline' : ''}`)
-        await toast(page).getByRole('button').click()
+        await shot(page, `welcome-${where}`)
+        // In the layout, so it covers nothing and stays: no toast to wait out.
+        assert.equal(await page.locator('.toast').count(), 0, `${at}: a message over the welcome screen, ${where}`)
+        assert.ok(await reachable(line), `${at}: the message isn't on screen whole, ${where}`)
+        for (const name of [...WAYS_IN, 'Continue with email']) assert.ok(await reachable(page.getByRole('button', { name })), `${at}: "${name}" is covered, ${where}`)
+        await inReach(`the welcome screen ${where}`, ...legal)
+
+        await button('Continue with email').click()
+        await page.locator('.auth-email-step').waitFor()
+        await page.locator('.auth-screen').evaluate((screen) => (screen.scrollTop = 0))
+        await later(400)
+        await shot(page, `email-${where}`)
+        assert.equal(await page.locator('.toast').count(), 0, `${at}: a message over the form, ${where}`)
+        assert.ok(await reachable(line), `${at}: the message isn't on screen whole on the email step, ${where}`)
+        const form = [button('Back'), ...WAYS_IN.slice(0, 2).map((name) => button(name)), page.locator('[name="email"]'), page.locator('[name="password"]'), page.locator('.auth-submit'), button(WAYS_IN[2]), ...legal]
+        await inReach(`signing in ${where}`, ...form, button('Forgot password?'))
+        await button('Need an account? Sign up').click()
+        await line.waitFor()
+        await inReach(`signing up ${where}`, ...form, page.locator('[name="displayName"]'), button('Already have an account? Sign in'))
+        await shot(page, `signup-end-${where}`)
+        await button('Back').click()
+        await page.locator('.auth-choices').waitFor()
       }
     })
 

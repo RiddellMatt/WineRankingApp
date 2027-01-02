@@ -117,6 +117,21 @@ test('nothing is read off an iPhone', async () => {
   phone.files.clear()
 })
 
+test('a dropped file is gone, one still being read too, and its copy with it', async () => {
+  await shared.receiveSharedFile(put(`${INBOX}waiting.csv`))
+  shared.dropSharedFile()
+  assert.equal(shared.waitingSharedFile(), null)
+  const slow = Promise.withResolvers<void>()
+  const address = put(`${INBOX}slow.csv`)
+  phone.held.set(address, slow.promise)
+  const reading = shared.receiveSharedFile(address)
+  shared.dropSharedFile()
+  slow.resolve()
+  await reading
+  assert.equal(shared.waitingSharedFile(), null)
+  assert.equal(phone.files.size, 0)
+})
+
 test('the app opens the file only when the person is in, nothing covers the screen and the cellar is there', () => {
   const ready: AppMoment = { launched: true, account: 'in', held: false, importOpen: false, screen: 'clear', cellarSettled: true }
   const step = (more: Partial<AppMoment>) => shared.sharedFileInApp({ ...ready, ...more })

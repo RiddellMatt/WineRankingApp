@@ -27,8 +27,8 @@ import { setBannerAdDebug } from './lib/bannerAdDebug'
 import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/bannerAds'
 import { useUpdateRequired } from './lib/minVersion'
 import { isNativeApp } from './lib/platform'
-import { sharedFileInApp } from './lib/sharedFile'
-import { saySharedFileWaits, unsaySharedFileWaits, useScreenClear, useSharedFile } from './lib/useSharedFile'
+import { dropSharedFile, sharedFileInApp } from './lib/sharedFile'
+import { saySharedFileWaits, somethingOpen, unsaySharedFileWaits, useScreenClear, useSharedFile } from './lib/useSharedFile'
 import { notePaywallSource, setUserProperties, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
 import { keepMenuScan, menuScanSession } from './lib/menuScanSession'
 import { askStoreForPro, isStoreBillingConfigured } from './lib/revenueCat'
@@ -4154,6 +4154,15 @@ export default function App() {
     clearResetLinkError()
   }, [appOpen, resetLinkError, clearResetLinkError])
 
+  // A file still waiting when a session ends was for the one who was in. A guest who signs in
+  // to another account is the same person (#940).
+  const sharedFileOwnerRef = useRef<{ id: string; guest: boolean } | null>(null)
+  useLayoutEffect(() => {
+    const was = sharedFileOwnerRef.current
+    sharedFileOwnerRef.current = user ? { id: user.id, guest: isGuest } : null
+    if (was && was.id !== user?.id && !(was.guest && user)) dropSharedFile()
+  }, [user, isGuest])
+
   // A file another app shared waits until the person is in and nothing is open that it could cover (#940).
   const sharedFile = useSharedFile()
   const screenClear = useScreenClear(sharedFile !== null)
@@ -4169,7 +4178,9 @@ export default function App() {
   useEffect(() => {
     if (!sharedFile) return
     if (sharedFileStep === 'say') saySharedFileWaits(sharedFile)
-    else if (sharedFileStep === 'open') {
+    // Right now too: what opened in this same update isn't in `screenClear` yet, such as
+    // "Bring your wines with you?" when the cellar arrives. That says so next.
+    else if (sharedFileStep === 'open' && !somethingOpen()) {
       unsaySharedFileWaits()
       openHistoryImport('shared_file')
     }
