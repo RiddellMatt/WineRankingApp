@@ -72,7 +72,7 @@ test('a name inside another name is not read on its own', () => {
 
 test('"Georgia" is the country unless a US place or another country is named with it', () => {
   gives('Georgia', 'Georgia', 'Kakheti, Georgia', 'Imereti', 'Republic of Georgia', 'Somewhere, Georgia')
-  gives('United States', 'Georgia, USA', 'Georgia, U.S.', 'Georgia, United States', 'Atlanta, Georgia', 'Dahlonega, Georgia', 'Athens, Georgia',
+  gives('United States', 'Georgia, USA', 'Georgia, U.S.', 'Vienna, Georgia', 'Augusta, Georgia', 'Georgia, United States', 'Atlanta, Georgia', 'Dahlonega, Georgia', 'Athens, Georgia',
     'Macon, Georgia', 'North Georgia', 'Lumpkin County, Georgia', 'Dahlonega Plateau', 'Dahlonega, GA', 'State of Georgia')
 })
 
@@ -81,13 +81,46 @@ test('"Victoria" is Australia unless another place is named with it', () => {
   gives('United States', 'Victoria, Texas')
 })
 
-test('names that disagree leave no country, except that a country or state outranks a region', () => {
-  gives(null, 'Fine Ruby, NV', 'Lebanon, Oregon', 'Argentina, America', 'France / Italy', 'Vienna, VA', 'Champagne, NY')
-  gives('United States', 'Valencia, California', 'Champagne, California', 'Burgundy, Oregon')
-  gives('Argentina', 'La Rioja, Argentina')
-  gives('Canada', 'Okanagan, CA')
-  gives('Australia', 'Margaret River, WA')
+test('two places in different countries leave no country', () => {
+  gives(null, 'France / Italy', 'Rioja, France', 'Barolo, Australia', 'Argentina, America', 'Gisborne, Victoria', 'Lebanon, Ontario', 'Etna, California',
+    'Barolo, CA', 'Toro, Monterey', 'Marlborough, England', 'Fine Ruby, NV', 'Alsace and Rioja')
 })
+
+test('a name that is also a grape or a style yields to a place', () => {
+  gives('Australia', 'Montepulciano, McLaren Vale', 'Prosecco, Barossa', 'Hermitage, Barossa', 'Prosecco, King Valley, Victoria')
+  gives('Argentina', 'Lambrusco, Mendoza')
+  gives('Portugal', 'Alicante Bouschet, Alentejo')
+  gives('United States', 'Champagne, California', 'California Champagne', 'Burgundy, Oregon', 'Melon de Bourgogne, Oregon')
+  gives('Italy', 'Montepulciano', 'Lambrusco', 'Lambrusco, MO')
+  gives('France', 'Hermitage', 'Hermitage, Rhône')
+  gives(null, 'Alicante Bouschet', 'Prosecco, Champagne')
+})
+
+test('a name that is a place in two countries goes with the one named beside it', () => {
+  gives('Denmark', 'Denmark')
+  gives('Australia', 'Denmark, Western Australia', 'Denmark, Australia', 'Denmark, Great Southern', 'Denmark, WA', 'Margaret River, WA', 'Mount Barker, WA', 'Porongurup, WA')
+  gives('Argentina', 'La Rioja, Argentina')
+  gives('Spain', 'La Rioja')
+  gives('Chile', 'Maipú, Chile', 'Patagonia, Chile')
+  gives('Austria', 'Baden, Austria')
+  gives('New Zealand', 'Bendigo, Central Otago')
+  gives('United States', 'Lebanon, PA', 'Lebanon PA', 'Lebanon, NJ', 'Lebanon, Oregon', 'Mexico, NY', 'Holland, MI', 'Vienna, VA', 'Valencia, California',
+    'Kent, CT', 'Kent CT', 'Kent, CT 06757', 'Sussex County, DE')
+  gives('United Kingdom', 'Kent', 'Sussex', 'Kent, England')
+  gives('Canada', 'Okanagan, CA', 'Summerland, B.C.')
+  gives('Mexico', 'Valle de Guadalupe, Ensenada, B.C.', 'San Antonio de las Minas, B.C.')
+  gives('Italy', 'Cagliari, CA', 'Oristano, OR', 'Etna, CT')
+})
+
+test('a US state or a postal code counts only where a place would stand', () => {
+  gives('Spain', 'Viñedo de montaña, Rioja Alta', 'Rioja, viñedo de montaña', 'Rioja D.O.Ca.')
+  gives('France', 'Bordeaux, imported by X, New York, NY', 'Bordeaux, X Selections, New York, NY', 'Product of France. Imported by X, Atlanta, Georgia',
+    'Washington Street Cellars, Bordeaux', "Bordeaux, Clos d'Or", 'Bordeaux, ABC Wine Co.')
+  gives('United States', 'Napa California', 'Santa Rosa, CA 95401', 'Napa Valley, imported by X, London, England')
+  gives(null, 'Vino de montaña', 'Virginia is for lovers', 'Oregon Pinot Noir', 'New York, NY', 'Somewhere PA', 'Somewhere, MD')
+})
+
+test('"ß" is "ss"', () => gives('Germany', 'Hessische Bergstrasse', 'Hessische Bergstraße'))
 
 test('no region, or one nobody knows, has no country', () => {
   gives(null, '', ' , ', 'Somewhere Else', 'Port', 'Red', 'constructor', 'Canton, MD', 'Mencia, La')
