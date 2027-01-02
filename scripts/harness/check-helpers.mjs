@@ -665,11 +665,16 @@ export const switchToSecondPerson = (page) => page.evaluate(async (backend) => {
   new BroadcastChannel(key).postMessage({ event: 'SIGNED_IN', session })
 }, BACKEND)
 
-/** And back: the session `missedMember` started with. */
+/**
+ * And back: the person `missedMember` started with. Their session has a new refresh token, as every sign-in on the
+ * real server does: the app never takes back one that was signed out.
+ */
 export const signInFirstPersonAgain = (page) => page.evaluate(() => {
   const [key, saved] = JSON.parse(window.sessionStorage.getItem('harness.first'))
-  localStorage.setItem(key, saved)
-  new BroadcastChannel(key).postMessage({ event: 'SIGNED_IN', session: JSON.parse(saved) })
+  const first = JSON.parse(saved)
+  const session = { ...first, refresh_token: `${first.refresh_token}-again-${Date.now()}` }
+  localStorage.setItem(key, JSON.stringify(session))
+  new BroadcastChannel(key).postMessage({ event: 'SIGNED_IN', session })
 })
 
 /** Saves a wine already in the cellar, after which the app reads the profile again. */
