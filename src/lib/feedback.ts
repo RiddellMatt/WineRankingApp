@@ -36,6 +36,8 @@ type Listener = {
   toast: (toast: ToastRequest) => void
   confirm: (request: ConfirmRequest) => void
   dismiss: (id?: number) => void
+  /** Takes a question away unanswered, which counts as Cancel. */
+  withdraw?: (id: number) => void
 }
 
 let listener: Listener | null = null
@@ -87,14 +89,18 @@ export function askConfirm(options: {
   cancelLabel?: string
   destructive?: boolean
   focusCancel?: boolean
+  /** Aborted, the question goes: what it was about is gone. */
+  signal?: AbortSignal
 }): Promise<boolean> {
   return new Promise((resolve) => {
     if (!listener) {
       resolve(false)
       return
     }
+    const id = nextId++
+    options.signal?.addEventListener('abort', () => listener?.withdraw?.(id))
     listener.confirm({
-      id: nextId++,
+      id,
       title: options.title,
       message: options.message,
       confirmLabel: options.confirmLabel,

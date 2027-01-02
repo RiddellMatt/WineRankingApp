@@ -47,7 +47,10 @@ const PLACES = {
       await page.locator('.wine-form-body input').first().blur()
     },
     kept: (page) => value(page.locator('.wine-form-body input[type=text], .wine-form-body input:not([type])').first()),
-    leave: (page) => page.locator('.wine-form-backdrop').getByRole('button', { name: /^(Close|Cancel)$/ }).first().click(),
+    leave: async (page) => {
+      await page.locator('.wine-form-backdrop').getByRole('button', { name: /^(Close|Cancel)$/ }).first().click()
+      await tap(page, 'Discard')
+    },
   },
   'wine details, then its edit form': {
     open: async (page) => {
@@ -91,7 +94,10 @@ const PLACES = {
       await saveSheet(page).locator('[name="email"]').fill('gus@example.com')
     },
     kept: (page) => value(saveSheet(page).locator('[name="email"]')),
-    leave: (page) => tap(page, 'Not now'),
+    leave: async (page) => {
+      await tap(page, 'Not now')
+      await tap(page, 'Discard')
+    },
   },
   'the guide': {
     open: async (page) => {
@@ -287,6 +293,7 @@ async function sessionEnds() {
     await page.waitForFunction(() => !Object.keys(localStorage).some((name) => name.endsWith('-auth-token')), undefined, { timeout: 60_000 })
     await later(1500)
     await page.locator('.wine-form-backdrop').getByRole('button', { name: /^(Close|Cancel)$/ }).first().click()
+    await tap(page, 'Discard')
     await gone(page, 'a guest ended by the server')
     await signIn(page)
     await offerOf(page).or(page.locator('.import-sheet')).first().waitFor({ timeout: 2000 }).catch(() => {})

@@ -266,6 +266,7 @@ export const check = async () => {
       const form = page.locator('.wine-form-modal .predicted-score')
       assert.equal(await form.innerText(), `Likely score ${guess}, b${reason.slice(1)}.`, `${title}: the form and the scan must agree`)
       await page.keyboard.press('Escape')
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click()
       await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
     }
     // The row gives what the match rests on; "nothing to go on" and "not rated yet" wait under it.

@@ -5,6 +5,7 @@ export const name = 'A label’s photo is read once, for the wine it was taken f
 
 const LABEL = { status: 200, body: { label: { name: 'Hill House', winery: 'Hill Estate', vintage: 2019, varietal: 'Merlot', region: 'Oregon', type: 'Red', uncertain: [] }, remaining: 3 } }
 const form = (page) => page.locator('.wine-form-modal')
+const discard = (page) => page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click()
 const gone = (page) => form(page).waitFor({ state: 'detached' })
 
 async function scan(page) {
@@ -46,11 +47,11 @@ export const check = async () => {
 
   const ways = {
     save: async (page) => { await save(page); await gone(page); await closeReveal(page) },
-    Close: async (page) => { await form(page).getByRole('button', { name: 'Close' }).first().click(); await gone(page) },
-    Escape: async (page) => { await page.keyboard.press('Escape'); await gone(page) },
+    Close: async (page) => { await form(page).getByRole('button', { name: 'Close' }).first().click(); await discard(page); await gone(page) },
+    Escape: async (page) => { await page.keyboard.press('Escape'); await discard(page); await gone(page) },
     'a tab tap': async (page) => {
       await page.getByRole('navigation', { name: 'Tab bar' }).getByRole('button', { name: 'More' }).click()
-      await page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click()
+      await discard(page)
       await gone(page)
     },
   }

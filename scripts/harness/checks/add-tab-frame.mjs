@@ -46,7 +46,7 @@ export const check = async () => {
     assert.equal(await page.locator('.wine-form-modal').count(), 0, 'a camera closed without a photo leaves the tab as it was')
     assert.deepEqual(sent, [])
 
-    for (const [wish, hint] of [['I tried it', 'To your cellar'], ['Want to try', 'To your want-to-try list']]) {
+    for (const [wish, hint, list] of [['I tried it', 'To your cellar', 'cellar'], ['Want to try', 'To your want-to-try list', 'wishlist']]) {
       for (const button of ['Scan label', 'Photos']) {
         await mode(page, 'Label')
         await press(page, wish)
@@ -56,6 +56,11 @@ export const check = async () => {
         assert.equal(await sheetName(page).innerText(), 'Hill House')
         assert.equal(await page.locator('.modal-destination-hint').innerText(), hint, `${wish}, ${button}`)
         await page.keyboard.press('Escape')
+        // The scanned wine isn't saved yet, so closing asks first (#696).
+        const question = page.getByRole('alertdialog')
+        await question.waitFor()
+        assert.equal(await question.locator('p').innerText(), `This wine isn't in your ${list} yet.`, `${wish}, ${button}`)
+        await question.getByRole('button', { name: 'Discard' }).click()
         await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
       }
     }

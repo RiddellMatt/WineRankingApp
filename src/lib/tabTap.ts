@@ -18,6 +18,8 @@ export interface TabTapRule {
   unsaved?: () => boolean
   /** The question's title, when it isn't about changes in general. */
   discardTitle?: string
+  /** What the question says under it, when that isn't about something entered. */
+  discardMessage?: () => string
   /** Another sheet was opened from this one and goes back to it: the tap closes only what is on top. */
   covered?: () => boolean
   /** A question waiting for an answer: the tap counts as its Cancel, which `close` gives. */
@@ -25,12 +27,18 @@ export interface TabTapRule {
 }
 
 export const DISCARD_CHANGES = 'Discard your changes?'
+export const ENTERED_NOT_SAVED = "What you've entered won't be saved."
 
-/** Asked before a sheet with unsaved text closes, by a drag or a tab tap. */
-export function askDiscard(title = DISCARD_CHANGES): Promise<boolean> {
+/** The latest question about discarding, to take back if its sheet goes first. */
+let question: AbortController | null = null
+
+/** Asked before anything the person does closes a form with something entered (#696). */
+export function askDiscard(title = DISCARD_CHANGES, message = ENTERED_NOT_SAVED): Promise<boolean> {
+  question = new AbortController()
   return askConfirm({
+    signal: question.signal,
     title,
-    message: "What you've entered won't be saved.",
+    message,
     confirmLabel: 'Discard',
     cancelLabel: 'Keep editing',
     destructive: true,
@@ -48,7 +56,11 @@ function openRules(): TabTapRule[] {
 /** Adds an open sheet; the function it returns takes it off again. */
 export function registerSheet(entry: Entry): () => void {
   open.add(entry)
-  return () => void open.delete(entry)
+  return () => {
+    open.delete(entry)
+    // The app closed a form by itself, such as after a late sign-in: its question goes too.
+    if (entry.current?.unsaved) question?.abort()
+  }
 }
 
 /** Registers this sheet for tab taps while it is on screen. Pass null while there is none. */
@@ -130,7 +142,8 @@ export function handleTabTap({ isCurrent, go, stay }: TabTap): void {
     return
   }
   stay()
-  void askDiscard(typed.length === 1 ? typed[0].discardTitle : undefined).then((discard) => {
+  const only = typed.length === 1 ? typed[0] : undefined
+  void askDiscard(only?.discardTitle, only?.discardMessage?.()).then((discard) => {
     if (discard && !anyBusy()) leave()
   })
 }

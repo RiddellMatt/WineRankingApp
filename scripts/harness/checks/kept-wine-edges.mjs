@@ -207,6 +207,11 @@ export const check = async () => {
         const form = page.locator('.wine-form-modal')
         const close = () => form.locator('.modal-header').getByRole('button').first().click()
         await close()
+        // The typed wine is still in the form, so closing it asks first (#696).
+        const question = page.getByRole('alertdialog')
+        await question.waitFor()
+        assert.deepEqual([await question.getByRole('heading').innerText(), await question.locator('p').innerText()], ['Discard this wine?', "What you've entered won't be saved."])
+        await question.getByRole('button', { name: 'Discard' }).click()
         await form.waitFor({ state: 'detached' })
         await tab(page, 'Cellar')
         await page.locator('.cellar-segment-btn').nth(1).click()
