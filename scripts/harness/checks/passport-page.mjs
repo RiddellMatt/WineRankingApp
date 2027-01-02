@@ -14,6 +14,8 @@ const PLACES = ['Husk, Charleston, SC', 'FIG, Charleston, SC', 'Rome, Italy', 'B
 
 /** So every colour of ink is on the page. */
 const TYPES = { 'Mendoza, Argentina': 'Orange', 'South Australia': 'Rosé' }
+/** A region without a country, and the longest name a stamp can carry. */
+const REGIONS = { California: 'Old Cellar', 'Red Mountain, Washington': 'Mostar, Bosnia and Herzegovina' }
 
 const usual = createBackend({ account: 'pro' })
 /** The usual cellar, drunk in a few places. Friends have a share of it; `friends: null` fails to load them. */
@@ -29,7 +31,7 @@ const routes = ({ friends = FRIENDS, rows = (all) => all } = {}) => ({
     if (friend >= 0) own.searchParams.set('user_id', `eq.${USER_ID}`)
     const answer = await usual.handle({ ...request, url: own })
     if (!Array.isArray(answer?.body)) return friend >= 0 ? { status: 200, body: [] } : undefined
-    const all = answer.body.map((row, n) => ({ ...row, type: TYPES[row.region] ?? row.type, purchased_at: row.status === 'tried' ? PLACES[n % PLACES.length] : '' }))
+    const all = answer.body.map((row, n) => ({ ...row, type: TYPES[row.region] ?? row.type, region: REGIONS[row.region] ?? row.region, purchased_at: row.status === 'tried' ? PLACES[n % PLACES.length] : '' }))
     return withRows(answer, friend >= 0 ? all.slice(0, 4 - friend * 3).map((row) => ({ ...row, user_id: FRIENDS[friend].id })) : rows(all))
   },
 })
@@ -122,7 +124,7 @@ export const check = async () => {
       await shot(page, `top ${where}`)
       assert.equal(await page.locator('.passport-ink-key span').count(), 7, `${where}: a key for each colour`)
       assert.match(await page.locator('.passport-ink-key').innerText(), /^Tap a stamp for its wines\./, where)
-      assert.match(await page.locator('.passport-stamps-card .passport-head .passport-note').innerText(), /^Stamped by 21 of your 24 wines\. 3 have no country we recognize\.$/, where)
+      assert.match(await page.locator('.passport-stamps-card .passport-head .passport-note').innerText(), /^Stamped by 23 of your 24 wines\. 1 has no country we recognize\.$/, where)
       if (look.size === '375x667' && look.textScale === 100) {
         const bar = await page.locator('#harness-tab-bar').evaluate((element) => element.getBoundingClientRect().top)
         const whole = await page.locator('.passport-stamp').evaluateAll((stamps, top) => stamps.filter((stamp) => stamp.getBoundingClientRect().bottom <= top).length, bar)

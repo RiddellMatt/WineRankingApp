@@ -18,7 +18,6 @@ import {
   listedGroups,
   mostDrunk,
   notListed,
-  statsCountry,
   wineCount,
   type GroupDatum,
 } from '../lib/insightGroups'
@@ -26,6 +25,7 @@ import { compositeScore, wineEnjoyment } from '../lib/ranking'
 import { formatAverageNumber, formatScore } from '../lib/scoreScale'
 import { VERDICT_MIN_IN_BAND, gapBetween, priceVerdict } from '../lib/valueInsights'
 import { pickLabel, pickTies, topInsightWines, type InsightsLeaderKind } from '../lib/insightsLeaders'
+import { wineOriginCountry } from '../lib/wineGeo'
 import { InsightsLeadersModal } from './InsightsLeadersModal'
 import { GroupRows, PriceLine, ScoreColumns, TypeMixBar } from './InsightsVisuals'
 import { StatsTabs } from './StatsTabs'
@@ -93,7 +93,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
     const bands = bottlePriceBands(wines)
     const spread = scoreSpread(wines, rankingPreference)
     const types = groupWines(wines, (wine) => wine.type, rankingPreference)
-    const countries = groupWines(wines, statsCountry, rankingPreference)
+    const countries = groupWines(wines, wineOriginCountry, rankingPreference)
     const grapes = groupWines(wines, (wine) => wine.varietal, rankingPreference)
     const rated = wines.map(score).filter((value) => value > 0)
     const verdict = priceVerdict(bands)

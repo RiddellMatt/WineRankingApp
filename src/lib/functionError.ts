@@ -80,7 +80,7 @@ export function scanErrorMessage(message: string, code?: string): string {
   if (code && USER_FACING_CODES.has(code)) return message
   if (code === 'network_error') return CONNECTION_ERROR_MESSAGE
   console.warn('Scan failed:', code ?? 'no code', message)
-  return "Couldn't read that photo. Try again in a moment."
+  return SERVICE_ERROR_MESSAGE
 }
 
 /** True when trying the same photo again could work. */
