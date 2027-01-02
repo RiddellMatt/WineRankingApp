@@ -50,7 +50,8 @@ test('the names the issue lists have their country', () => {
 test('accents, hyphens, apostrophes and dots do not matter', () => {
   gives('France', 'Saint-Émilion', 'St. Emilion', 'St-Émilion Grand Cru', 'Côte-Rôtie', "Côte d'Or", 'Cote d’Or')
   gives('New Zealand', "Hawke's Bay", 'Hawke’s Bay', 'Hawkes Bay')
-  gives('Italy', "Montepulciano d'Abruzzo", "Barbera d’Asti")
+  gives('United States', "Stag's Leap", 'Stags’ Leap District')
+  gives('Italy', 'Italy’s Piedmont', "Montepulciano d'Abruzzo", "Barbera d’Asti")
   gives('Spain', 'Rías Baixas', 'España', 'Cariñena')
   gives('Austria', 'Österreich', 'Niederösterreich')
   assert.equal(countryOfRegion('Rías Baixas'.normalize('NFD')), 'Spain')

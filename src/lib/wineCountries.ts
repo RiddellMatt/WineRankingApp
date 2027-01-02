@@ -140,7 +140,7 @@ const COUNTRIES: Record<string, CountryNames> = {
   Netherlands: { country: 'netherlands, holland' },
   'New Zealand': {
     country: 'new zealand, aotearoa',
-    regions: `marlborough, wairau valley, awatere valley, central otago, otago, waitaki valley, hawkes bay, gimblett gravels,
+    regions: `marlborough, wairau valley, awatere valley, central otago, otago, waitaki valley, hawkes bay, hawke s bay, gimblett gravels,
       gisborne, wairarapa, martinborough, nelson, north canterbury, waipara, waiheke, kumeu, auckland, kapiti, waikato,
       gibbston, wanaka`,
   },
@@ -196,7 +196,7 @@ const COUNTRIES: Record<string, CountryNames> = {
       pennsylvania, rhode island, south carolina, south dakota, tennessee, texas, utah, vermont, virginia, washington,
       west virginia, wisconsin, wyoming, district of columbia,
       state of georgia, county georgia, north georgia, atlanta georgia, athens georgia, augusta georgia, macon georgia`,
-    regions: `napa, napa valley, oakville, rutherford, st helena, saint helena, stags leap, howell mountain, mount veeder,
+    regions: `napa, napa valley, oakville, rutherford, st helena, saint helena, stags leap, stag s leap, howell mountain, mount veeder,
       spring mountain, diamond mountain, atlas peak, calistoga, yountville, coombsville, carneros, los carneros, sonoma,
       russian river, alexander valley, dry creek valley, dry creek, sonoma coast, petaluma gap, rockpile, moon mountain,
       oak knoll, knights valley, chalk hill, bennett valley, fort ross, mendocino, anderson valley, lake county,
@@ -248,13 +248,12 @@ const LONGEST = Math.max(...[...NAMES.keys()].map((name) => name.split(' ').leng
 /** Every country `countryOfRegion` can answer. */
 export const WINE_COUNTRIES: readonly string[] = Object.keys(COUNTRIES)
 
-/** "Hawke's Bay" is "hawkes bay", "U.S.A." is "usa", "Saint-Émilion" is "saint emilion". */
+/** "Hawke's Bay" is "hawke s bay", "U.S.A." is "usa", "Saint-Émilion" is "saint emilion". */
 const fold = (text: string) =>
   text
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
-    .replace(/['’]s(?![\p{L}\p{N}])/gu, 's')
     .replace(/(^|[^\p{L}\p{N}])((?:\p{L}\.)+\p{L})(?![\p{L}\p{N}])/gu, (_, before, initials) => before + initials.replaceAll('.', ''))
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
