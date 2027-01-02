@@ -1,0 +1,34 @@
+# Opens Decanti with the file FILE from the Files app's share menu, the way a person does (#940).
+# Used by share-file.yaml and share-file-closed.yaml.
+appId: com.northline.decanti
+---
+- runFlow:
+    file: files-share-menu.yaml
+# The app is in the first row of the sheet, or behind "More".
+- extendedWaitUntil:
+    visible: "(Copy to )?Decanti"
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "(Copy to )?Decanti"
+    commands:
+      - tapOn:
+          text: "More"
+          optional: true
+- tapOn: "(Copy to )?Decanti"
+- extendedWaitUntil:
+    visible: "2 wines from .*"
+    timeout: 30000
+# Held still, so the app measures the preview. Nothing is ever called this: it only waits.
+- extendedWaitUntil:
+    visible: "Nothing is called this"
+    timeout: 2000
+    optional: true
+- takeScreenshot: ${FILE}
+# Closed again, or the next file would meet this one and ask which to keep.
+- tapOn: "Choose a different file"
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "Import your wines"
+    timeout: 15000

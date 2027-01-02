@@ -15,9 +15,8 @@ Updated 2027-01-01 (Friday clean-up). 30 days left. What blocks release is the o
 - **Next to build:**
   - #1116 (p0) Stats charts that need no key: version D approved 2027-01-01.
   - #1081 (p1) Email code for a guest, before "Confirm email" goes on. Then #931: two email templates and the switch, at least a week before the App Store submission.
-  - #1082 (p1) and #1095 (p1) Guest clean-up, before release.
   - #1111 (p2) A wine imported offline can be lost when the free cellar fills up elsewhere: the night shift asked for it before the submission.
-  - #940 (p1) Open an import file straight from Mail, Drive or OneDrive: specced, and no longer blocked by #946.
+  - #940 (p1) Open an import file straight from other apps on Android: part 2 of the spec. iPhone's part is merged.
 - **Left for release time:**
   - #747 (p0) Supabase's old keys: build 131 onward uses the new one. Switch the old ones off, with Matt's OK, once no phone runs an older build and the logs are clean for 3 days.
   - #514 (p1) Store pictures: all 16 rebuild from the new screens (PR #1123). Left: a rebuild on the release commit and the upload, each with Matt's OK.
@@ -50,6 +49,12 @@ Updated 2027-01-01 (Friday clean-up). 30 days left. What blocks release is the o
 
 ## Shipped
 
+- 2027-01-02: #648 simulator flows for shared files and the first wine's keyboard, and a check that the Add tab fits (PR #1158, on Matt's OK). Tests only. Left: offline runs on Android and the phone session.
+- 2027-01-02: #940 an import file opens in Decanti straight from Mail, Files and drive apps, on iPhone (PR #1141, on Matt's OK). Left: Android.
+- 2027-01-02: #1136 an email-code fix for guests (PR #1140, on Matt's OK). Migration `20270119` is live; the app half ships with the next build, which testers need before "Confirm email" goes on.
+- 2027-01-02: #1082 photos are kept while a report concerns the account (PR #1137, on Matt's OK). Migration `20270117` is live, the last one deletion of leftover guests waited for.
+- 2027-01-02: #1050 wines from California, Lebanon and many more places get their country (PR #1162, on Matt's OK). Ships with the next build.
+- 2027-01-02: #1011 and #1008 a failed scan says when it was our side, and "Try again" never runs a basic scan instead (PR #1163, on Matt's OK). Ships with the next build. Leftover: #1168.
 - 2027-01-02: Opening a wine no longer stutters, Close slides its details down, and Cancel on Delete goes back to the wine (#1113, #1083, PR #1153). In the next build; the iPhone check is queued.
 - 2027-01-01 (week in brief): what merged since 2026-12-25 and has no entry of its own below.
   - **New screens, from Matt's picks:** Passport (#1013, PR #1057), Cellar (#1014, PR #1062), Add a wine (#1016, PR #1068), wine details (#1015, PR #1080), Social (#1018, PR #1101), scan results (#1017, PR #1102), and the homepage shows the real app (#991, PR #1003).

@@ -75,6 +75,20 @@ appId: com.northline.decanti
     visible: "Delete Simulator Red"
     timeout: 15000
 - takeScreenshot: details
+# Delete starts behind the sheet's pinned buttons, where Maestro counts it as visible: a tap there presses
+# "Had it again". So the message at the bottom goes first, then the sheet is scrolled to its end.
+- extendedWaitUntil:
+    notVisible: "Saved on this phone.*"
+    timeout: 20000
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+      - waitForAnimationToEnd:
+          timeout: 3000
 - tapOn: "Delete Simulator Red"
 - extendedWaitUntil:
     visible: "It comes off your cellar.*"
