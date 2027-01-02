@@ -645,14 +645,15 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const canGoBack = phone && emailOpen && !save && !normalizeReferralCode(referralCode)
 
   // The save sheet slides down when closed by hand, and drags down to close.
-  // A code being checked or sent again may never be answered, so the ways out stay on and don't ask (#696).
+  // A code being checked or sent again may never be answered, so on a code screen the ways out stay on and
+  // don't ask (#696). "Use a different email" leads back to what was typed, and there they ask all the same.
   const waiting = resending || codeStatus === 'checking'
   // On the code screen everything has been sent, and a card leads back to it.
   const unsent = () => !confirmingEmail && [displayName, email, password, code].some((text) => text !== '')
   const saveSheet = useSheetDismiss({
     onClose: () => save?.onClose(),
     locked: busy || codeStatus === 'checking',
-    canClose: async () => !busy && (waiting || !unsent() || askDiscard()),
+    canClose: async () => !busy && ((waiting && enteringCode) || !unsent() || askDiscard()),
   })
   useTabTap(
     save

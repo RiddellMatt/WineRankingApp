@@ -21,14 +21,15 @@ const close = (sheet) => () => sheet.getByRole('button', { name: 'Close' }).firs
 const press = (sheet, words) => () => sheet.getByRole('button', { name: words, exact: true }).click()
 const escape = (page) => () => page.keyboard.press('Escape')
 const drag = (page, grabber) => async () => {
-  // Where the sheet rests: it may still be springing back from the last drag.
-  const top = () => page.locator(grabber).boundingBox()
-  let at = await top()
-  for (let last = null; last?.y !== at.y; at = await top()) {
-    last = at
-    await later(60)
-  }
-  const { x, y } = at
+  // A drag presses at a point, so the sheet must be at rest there: it may still be springing back from the
+  // last one. Asked of its animations, since on a busy machine two readings can match before it has moved.
+  await page.waitForFunction((selector) => {
+    for (let part = document.querySelector(selector); part; part = part.parentElement) {
+      if (part.getAnimations().some((animation) => animation.playState !== 'finished')) return false
+    }
+    return true
+  }, grabber)
+  const { x, y } = await page.locator(grabber).boundingBox()
   await page.mouse.move(x + 5, y + 2)
   await page.mouse.down()
   await page.mouse.move(x + 5, y + 400, { steps: 5 })
@@ -105,6 +106,17 @@ async function heldBack(count, where) {
 }
 /** For a button that is off meanwhile: a tap on it all the same. */
 const tapAnyway = (sheet, words) => () => sheet.getByRole('button', { name: words, exact: true }).first().click({ force: true })
+
+/**
+ * Scores the wine with a tap on the track, as a finger does. A key would need the focus, which the form
+ * takes away a few times just after it opens or reads a label, to keep the keyboard down.
+ */
+async function score(page, where) {
+  const slider = form(page).getByRole('slider').first()
+  const { width, height } = await slider.boundingBox()
+  await slider.click({ position: { x: width * 0.8, y: height / 2 } })
+  assert.notEqual(await slider.getAttribute('aria-valuenow'), '0', `${where}: the score`)
+}
 
 async function addAndEdit(look, where) {
   await withApp({ ...look, account: 'guest' }, async (page) => {
@@ -189,7 +201,7 @@ async function scanned(look, where) {
       }
     }
     await button(page, /^Add to cellar/).click()
-    await form(page).getByRole('slider').first().press('End')
+    await score(page, `${where}: from a menu`)
     await asks(page, form(page), close(form(page)), WINE, `${where}: from a menu, then scored`)
   })
   await withApp({ ...look, account: 'pro', routes }, async (page) => {
@@ -204,7 +216,7 @@ async function scanned(look, where) {
       await asks(page, form(page), leave, unsavedWine('cellar'), `${where}: from a label, ${way}`)
     }
     await scan()
-    await form(page).getByRole('slider').first().press('End')
+    await score(page, `${where}: from a label`)
     await asks(page, form(page), close(form(page)), WINE, `${where}: from a label, then scored`)
   })
 }
@@ -316,6 +328,37 @@ async function saveAccount(look, where) {
     held.at(-1)()
     await sheet.waitFor({ state: 'detached', timeout: 8000 })
     assert.equal(await question(page).count(), 0, `${where}: saved`)
+  })
+  // "Use a different email" while a new code is on its way: the email form still holds what was typed,
+  // so it asks, and Discard closes with the request still out.
+  const slow = confirmEmail({ user: createBackend({ account: 'guest' }).session().user })
+  const noAnswer = () => new Promise(() => {})
+  let resends = 0
+  await withApp({ ...look, account: 'guest', phone: 'ios', routes: slow.routes }, async (page) => {
+    const sheet = saveSheet(page)
+    await openSaveSheet(page)
+    await sheet.getByRole('button', { name: 'Continue with email' }).click()
+    await sheet.locator('input[name=displayName]').fill('Someone')
+    await sheet.locator('input[name=email]').fill('someone@example.com')
+    await sheet.locator('input[name=password]').fill('a-long-password-1')
+    await sheet.locator('.auth-form [type=submit]').click()
+    await sheet.getByRole('heading', { name: 'Enter the code' }).waitFor()
+    for (const what of ['POST /auth/v1/resend', 'PUT /auth/v1/user']) slow.routes[what] = () => (resends++, noAnswer())
+    await skipAhead(page, 61_000)
+    await sheet.getByRole('button', { name: 'Send a new code', exact: true }).click()
+    await heldBack(() => resends, `${where}: a new code, then a different email`)
+    await sheet.getByRole('button', { name: 'Use a different email' }).click()
+    const typed = ['Someone', 'someone@example.com', 'a-long-password-1']
+    const fields = () => Promise.all(['displayName', 'email', 'password'].map((input) => sheet.locator(`input[name=${input}]`).inputValue()))
+    assert.deepEqual(await fields(), typed, `${where}: back on the email form`)
+    for (const [way, leave] of Object.entries(saveWays(page))) {
+      await leave()
+      await asked(page, CHANGES, `${where}: a different email while a code is sent, ${way}`)
+      await question(page).getByRole('button', { name: 'Keep editing' }).click()
+      await question(page).waitFor({ state: 'detached' })
+      assert.deepEqual(await fields(), typed, `${where}: a different email while a code is sent, ${way}`)
+    }
+    await asks(page, sheet, close(sheet), CHANGES, `${where}: a different email while a code is sent, Discard`)
   })
   // A password reset's code screen, where what was typed is still in the form.
   // Its own server: the guest above has saved.
