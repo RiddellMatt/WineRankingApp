@@ -13,6 +13,13 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#1067](https://github.com/RiddellMatt/WineRankingApp/pull/1067): Reports: a private place to hold reported files as evidence (#828)
+- [ ] [#1137](https://github.com/RiddellMatt/WineRankingApp/pull/1137): Photo clean-up: keep photos while a report concerns the account (#1082)
+- [ ] [#1140](https://github.com/RiddellMatt/WineRankingApp/pull/1140): A guest's code is checked against their own request first (#1136)
+- [ ] [#1141](https://github.com/RiddellMatt/WineRankingApp/pull/1141): Share a wine list to Decanti from Mail, drive apps and Files (iPhone)
+- [ ] [#1142](https://github.com/RiddellMatt/WineRankingApp/pull/1142): Reports are kept for 90 days after an account is deleted (#1138)
+- [ ] [#1158](https://github.com/RiddellMatt/WineRankingApp/pull/1158): Simulator flows for a shared file and a first wine, and what their run settled (#648, #940)
+- [ ] [#1162](https://github.com/RiddellMatt/WineRankingApp/pull/1162): Know which country a wine comes from: US states, Lebanon and many more regions (#1050)
+- [ ] [#1163](https://github.com/RiddellMatt/WineRankingApp/pull/1163): A failed scan says when it was our side, and never offers a Try again that is a basic scan (#1011, #1008)
 
 ### Do now, on your phone
 
@@ -127,6 +134,7 @@ Added 2026-12-31 by the night shift (issue #1030). You decided on 2026-12-30 tha
 - [ ] **Decide on the US states message, and check the ad partners** (2026-12-29, issue #558, to-do session). About 5 minutes in AdMob, once the account is approved and before launch.
   1. Privacy & messaging, **US states**: no message exists. The launch is in the United States only, and some states give people a right to refuse ad tracking. Ask Claude for the recommendation and the steps first; don't publish one before that.
   2. Privacy & messaging, **European regulations**: the message says "shared with 0 partners". Send Claude a screenshot of the ad partners setting. It only matters before Decanti is sold in Europe.
+  3. Privacy & messaging, for iOS (Google may call it the **IDFA explainer**): is a message published for Decanti that shows before Apple's tracking question, and what does it say? Send Claude a screenshot (added 2027-01-02, night shift). The one seen in the simulator belongs to Google's sample app, not our account. Apple can reject an explainer that pushes people to tap Allow.
   Why: these decide which ads may be shown, and what people are asked first.
 
 ### Delete a throwaway branch (#648)

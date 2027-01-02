@@ -50,6 +50,7 @@ Updated 2027-01-01 (Friday clean-up). 30 days left. What blocks release is the o
 
 ## Shipped
 
+- 2027-01-02: Opening a wine no longer stutters, Close slides its details down, and Cancel on Delete goes back to the wine (#1113, #1083, PR #1153). In the next build; the iPhone check is queued.
 - 2027-01-01 (week in brief): what merged since 2026-12-25 and has no entry of its own below.
   - **New screens, from Matt's picks:** Passport (#1013, PR #1057), Cellar (#1014, PR #1062), Add a wine (#1016, PR #1068), wine details (#1015, PR #1080), Social (#1018, PR #1101), scan results (#1017, PR #1102), and the homepage shows the real app (#991, PR #1003).
   - **First sessions:** a first score shows its rank, not a share sheet (#1118, PR #1122). With no free scans left, the card has a way on (#775, PR #805) and Shelf opens the Pro sheet before the camera (#1070, PR #1089). Scan results survive a tab switch (#695, PR #774).

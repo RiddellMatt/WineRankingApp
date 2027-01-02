@@ -38,15 +38,62 @@ export type ScanFailureMode = 'menu' | 'shelf'
 const LIMIT_CODES = new Set(['pro_required', 'quota_exceeded', 'auth_required', 'rate_limited'])
 
 /**
- * Codes the scan server sends after it has released the held scan, so the
- * attempt is certain not to count (see `scan-menu`'s `reservation.release()`).
+ * Codes that make it certain the attempt doesn't count: the scan server sends
+ * them after it has released the held scan (`reservation.release()` in
+ * `scan-menu` and `scan-label`), or before it holds one.
  */
-const RELEASED_CODES = new Set(['upstream_error', 'scan_failed', 'bad_image', 'bad_request'])
+const KEPT_CODES = new Set([
+  'upstream_error', 'scan_failed', 'server_error', 'bad_image', 'bad_request', 'no_data',
+  'rate_limited', 'auth_required', 'not_configured',
+])
+
+/** A scan request that failed. `lost`: it was sent, and no answer of ours came back. */
+export interface ScanRequestError {
+  message: string
+  code?: string
+  lost?: boolean
+}
+
+/**
+ * Whether it is certain that a failed request used no scan. Null is an error
+ * before anything was sent. A lost one is known only once it is given back (#957).
+ */
+export function requestUsedNoScan(error: ScanRequestError | null): boolean {
+  if (!error) return true
+  // A connection error that wasn't lost: the app knew it couldn't connect, and sent nothing.
+  if (error.code === 'network_error') return error.lost === false
+  return error.code !== undefined && KEPT_CODES.has(error.code)
+}
 
 const CLOSER_SHOT = {
   menu: 'Try a closer, straighter shot of the wine list in good light.',
   shelf: 'Get a little closer so the labels fill more of the frame, in good light.',
 } as const
+
+/** On a card that can't offer another AI scan: why, or that one may still come back (#957). */
+export const NONE_LEFT_NOTE = 'You have no free AI scans left.'
+export const STILL_CHECKING_NOTE = "We're still checking your free scan."
+
+/**
+ * With no free AI scan left, "Try again" would be a basic scan, or the Pro sheet
+ * (#1008). A menu offers the basic scan by its name. A shelf has none, and a new
+ * photo of it needs Pro too.
+ */
+function outOfScans(mode: ScanFailureMode, detail: string): Partial<ScanFailure> {
+  return {
+    detail,
+    note: NONE_LEFT_NOTE,
+    anotherPhoto: false,
+    retrySame: false,
+    offerPro: true,
+    basicFallback: mode === 'menu',
+  }
+}
+
+/** The same when the photo is what failed: a menu can still be photographed again. */
+function photoOutOfScans(mode: ScanFailureMode, detail: string): Partial<ScanFailure> {
+  return mode === 'shelf' ? outOfScans(mode, detail) : { note: NONE_LEFT_NOTE }
+}
 
 /** The photo came back with no wines in it. The server doesn't count these. */
 export function noWinesFailure(mode: ScanFailureMode, viaServer: boolean): ScanFailure {
@@ -57,6 +104,7 @@ export function noWinesFailure(mode: ScanFailureMode, viaServer: boolean): ScanF
     retrySame: false,
     scanKept: viaServer,
     reason: 'no_wines',
+    ...(viaServer && { whenOut: photoOutOfScans(mode, CLOSER_SHOT[mode]) }),
   }
 }
 
@@ -78,6 +126,54 @@ export function offlineFailure(mode: ScanFailureMode, hasPhoto: boolean, request
     scanKept: !requestSent,
     reason: 'offline',
     basicFallback,
+    whenOut: outOfScans(mode, NEEDS_CONNECTION[mode]),
+  }
+}
+
+/** With no connection and no free AI scan left. */
+const NEEDS_CONNECTION = {
+  menu: 'AI menu scans need a connection. A basic scan reads the menu on this phone instead.',
+  shelf: 'Shelf scans need a connection.',
+} as const
+
+/** Our server failed, or something on the way to it did: not the photo's fault (#1011). */
+function serverFailure(mode: ScanFailureMode, error: ScanRequestError): ScanFailure {
+  return {
+    title: "The scan didn't go through",
+    detail: scanErrorMessage(error.message, error.code),
+    // The AI gave no answer the server could use: the same photo may keep failing, as a very long list can.
+    anotherPhoto: error.code === 'scan_failed' || error.code === 'upstream_error',
+    retrySame: isRetryableScanError(error.code),
+    scanKept: requestUsedNoScan(error),
+    reason: error.code ?? 'error',
+    whenOut: outOfScans(mode, 'Something went wrong on our side.'),
+  }
+}
+
+/** The server looked at the file and refused it. */
+function badImageFailure(mode: ScanFailureMode, detail: string): ScanFailure {
+  return {
+    title: "That photo can't be scanned",
+    detail,
+    anotherPhoto: true,
+    retrySame: false,
+    scanKept: true,
+    reason: 'bad_image',
+    whenOut: photoOutOfScans(mode, detail),
+  }
+}
+
+/** The phone couldn't get the photo ready, so nothing was sent. */
+function notSentFailure(mode: ScanFailureMode): ScanFailure {
+  const failure = deviceFailure()
+  return { ...failure, reason: 'error', whenOut: photoOutOfScans(mode, failure.detail) }
+}
+
+/** The server has no scan to offer a shelf. The phone can't read one either. */
+export function shelfUnavailableFailure(): ScanFailure {
+  return {
+    ...limitFailure("Shelf scan isn't available", "Something went wrong on our side. Try again later, or scan one bottle's label instead.", 'not_configured'),
+    scanKept: true,
   }
 }
 
@@ -88,11 +184,11 @@ export function offlineFailure(mode: ScanFailureMode, hasPhoto: boolean, request
  */
 export function scanRequestFailure(
   mode: ScanFailureMode,
-  error: { message: string; code?: string } | null,
+  error: ScanRequestError | null,
   online: boolean,
   pro = false,
 ): ScanFailure {
-  if (!online) return offlineFailure(mode, true, true)
+  if (!online) return offlineFailure(mode, true, !requestUsedNoScan(error))
   const code = error?.code
   // The app shows Pro but the server refused for want of it: it has missed the
   // purchase (#564). Offering Pro would be wrong. Matt's wording, 2026-12-27 (#603).
@@ -105,6 +201,8 @@ export function scanRequestFailure(
       scanKept: false,
       reason: 'pro_required',
       basicFallback: mode === 'menu',
+      // Not Pro after all.
+      whenOut: { ...outOfScans(mode, limitDetail(mode, code, '')), title: limitTitle(code), note: undefined },
     }
   }
   if (code && LIMIT_CODES.has(code)) {
@@ -113,7 +211,7 @@ export function scanRequestFailure(
       detail: limitDetail(mode, code, error.message),
       anotherPhoto: false,
       retrySame: false,
-      scanKept: false,
+      scanKept: requestUsedNoScan(error),
       reason: code,
       ...(code === 'pro_required' && { basicFallback: mode === 'menu', offerPro: true }),
     }
@@ -127,29 +225,15 @@ export function scanRequestFailure(
           : 'Check your connection, then try again.',
       anotherPhoto: true,
       retrySame: true,
-      scanKept: false,
+      scanKept: requestUsedNoScan(error),
       reason: code,
       basicFallback: mode === 'menu',
+      whenOut: outOfScans(mode, NEEDS_CONNECTION[mode]),
     }
   }
-  if (code === 'bad_image') {
-    return {
-      title: "That photo can't be scanned",
-      detail: error?.message || 'Pick a clear photo of the wine list and try again.',
-      anotherPhoto: true,
-      retrySame: false,
-      scanKept: true,
-      reason: code,
-    }
-  }
-  return {
-    title: "The scan didn't go through",
-    detail: error ? scanErrorMessage(error.message, code) : "Couldn't read that photo. Try again in a moment.",
-    anotherPhoto: true,
-    retrySame: isRetryableScanError(code),
-    scanKept: code != null && RELEASED_CODES.has(code),
-    reason: code ?? 'error',
-  }
+  if (!error) return notSentFailure(mode)
+  if (code === 'bad_image') return badImageFailure(mode, error.message || 'Pick a clear photo of the wine list and try again.')
+  return serverFailure(mode, error)
 }
 
 function limitDetail(mode: ScanFailureMode, code: string, serverMessage: string): string {
@@ -185,10 +269,6 @@ export function limitFailure(title: string, detail: string, reason: string): Sca
 export function shelfNeedsProFailure(): ScanFailure {
   return { ...limitFailure('No free AI scans left', 'Pro includes shelf scans.', 'pro_required'), offerPro: true }
 }
-
-/** On a card that can't offer another AI scan: why, or that one may still come back (#957). */
-export const NONE_LEFT_NOTE = 'You have no free AI scans left.'
-export const STILL_CHECKING_NOTE = "We're still checking your free scan."
 
 /** A card that said none are left, once one is again: given back, or a guest saved the account. */
 const SCANS_AGAIN = {
@@ -233,20 +313,38 @@ export function appFailure(mode: ScanFailureMode, scanKept = false): ScanFailure
     retrySame: true,
     scanKept,
     reason: 'app_error',
-    whenOut: {
-      detail: 'Your photo was fine. Something went wrong in the app.',
-      note: NONE_LEFT_NOTE,
-      retrySame: false,
-      offerPro: true,
-      basicFallback: mode === 'menu',
-    },
+    whenOut: outOfScans(mode, 'Your photo was fine. Something went wrong in the app.'),
   }
 }
 
-/** The same for a label scan, which has no "Go Pro" of its own. */
+/** A label card says what a menu's does, with no "Go Pro" of its own. */
+function forLabel(failure: ScanFailure): ScanFailure {
+  return { ...failure, ...(failure.whenOut && { whenOut: { ...failure.whenOut, offerPro: false } }) }
+}
+
+/** The same for a label scan. */
 export function labelAppFailure(scanKept = false): ScanFailure {
-  const { whenOut, ...failure } = appFailure('menu', scanKept)
-  return { ...failure, title: "Couldn't fill in the details", whenOut: { ...whenOut, offerPro: false } }
+  return { ...forLabel(appFailure('menu', scanKept)), title: "Couldn't fill in the details" }
+}
+
+/**
+ * A label scan the server answered with an error, or a gateway did, or that
+ * never left the phone (null). The connection, a sign-in and used-up scans are
+ * handled in WineForm.
+ */
+export function labelRequestFailure(error: ScanRequestError | null): ScanFailure {
+  if (error?.code === 'no_data') {
+    return {
+      title: "Couldn't read that label",
+      detail: 'Try a straighter, closer photo in good light.',
+      anotherPhoto: true,
+      retrySame: false,
+      scanKept: true,
+      reason: 'no_data',
+      whenOut: { note: NONE_LEFT_NOTE },
+    }
+  }
+  return forLabel(scanRequestFailure('menu', error, true))
 }
 
 const LABEL_BASIC = 'A basic scan reads the label on this phone instead.'
@@ -280,8 +378,8 @@ export function deviceFailure(): ScanFailure {
 /**
  * A label scan whose AI request couldn't reach the server: the phone is
  * offline (`online` false) or the request failed on the network. Offers the
- * same photo again and a basic scan on this phone. Other label failures keep
- * their own messages in WineForm. `scanKept`: the scan was given back (#957).
+ * same photo again and a basic scan on this phone. Other label failures are
+ * `labelRequestFailure`. `scanKept`: no scan was used (#957).
  */
 export function labelNetworkFailure(online: boolean, scanKept = false): ScanFailure {
   return {
