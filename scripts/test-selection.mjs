@@ -6,15 +6,13 @@
 // When a slow test starts reading a new file, add it here.
 
 // The order matters: with three files at a time, a slow one that starts late is
-// the one everything waits for. The rest follow by name.
+// the one everything waits for. The rest follow by name. Only the very long files
+// are listed: starting the sign-in and ad tests together made their timed waits fail.
 export const SLOW_FIRST = [
   'sim-flows-3.test.ts',
   'launch-screen.test.ts',
   'site-render.test.ts',
   'sim-flows.test.ts',
-  'auth-sign-out-3.test.ts',
-  'ad-start.test.ts',
-  'auth-sign-out.test.ts',
   'sim-flows-2.test.ts',
 ]
 
