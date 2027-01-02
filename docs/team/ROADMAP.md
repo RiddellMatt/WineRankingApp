@@ -21,7 +21,6 @@ Updated 2027-01-01 (Friday clean-up). 30 days left. What blocks release is the o
   - #747 (p0) Supabase's old keys: build 131 onward uses the new one. Switch the old ones off, with Matt's OK, once no phone runs an older build and the logs are clean for 3 days.
   - #514 (p1) Store pictures: all 16 rebuild from the new screens (PR #1123). Left: a rebuild on the release commit and the upload, each with Matt's OK.
   - #619 and #621 (p1) Two counts to read again right before the submission.
-  - #926 (p1) The privacy line in the App Store text. The website half is live. The exact change was read and written up 2027-01-02 and needs Matt's OK.
   - #727 (p1) Store badges on the website: waits for the company's store accounts.
 - **Launch plan, #547 (p1, Product):** follow it, with the date check on 2027-01-15. The captions are approved; Matt posts the first on 2027-01-12 (#924).
 - **Launch events, #393 (p1):** `signed_up`, paywall, checkout and purchase all arrive from build 131. Left: the first real trial, checked after release (accepted by Matt).
@@ -49,6 +48,10 @@ Updated 2027-01-01 (Friday clean-up). 30 days left. What blocks release is the o
 
 ## Shipped
 
+- 2027-01-02: #1138 reports are kept for 90 days after an account is deleted (PR #1142, on Matt's OK). Migration `20270118`, `delete-account` 19 and `clean-scan-uploads` 12 are live, with the privacy policy. Left: the lawyer reads the wording.
+- 2027-01-02: #1161 the new login stays after a password reset link (PR #1181, on Matt's OK). Ships with the next build. Left: #1182, a rare case.
+- 2027-01-02: #696 closing a form asks before it throws away what was entered (PR #1173, on Matt's OK). Ships with the next build.
+- 2027-01-02: #926 the App Store text says what friends can see, like the website (on Matt's OK). Left: #1183, the nomination text.
 - 2027-01-02: simulator checks for #940 and #1016: a file shared while the app runs is handed over once and leaves no copy, and a first wine can be typed in above the keyboard (iPhone SE, iOS 26.5). Left: the same with the app closed, and that other file types aren't offered.
 - 2027-01-02: #648 simulator flows for shared files and the first wine's keyboard, and a check that the Add tab fits (PR #1158, on Matt's OK). Tests only. Left: offline runs on Android and the phone session.
 - 2027-01-02: #940 an import file opens in Decanti straight from Mail, Files and drive apps, on iPhone (PR #1141, on Matt's OK). Left: Android.
