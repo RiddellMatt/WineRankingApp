@@ -20,6 +20,10 @@ import {
 } from '../lib/wineImport'
 import { stillNew } from '../lib/heldImport'
 import { readImportFile } from '../lib/importFile'
+import { askConfirm, showToast } from '../lib/feedback'
+import { nativePlatform } from '../lib/platform'
+import { MAX_IMPORT_BYTES, SHARED_FILE_WORDS, sharedFileInImport, takeSharedFile, type SharedFile } from '../lib/sharedFile'
+import { saySharedFileWaits, somethingOpen, unsaySharedFileWaits, useScreenClear, useSharedFile } from '../lib/useSharedFile'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
@@ -48,8 +52,12 @@ export type ImportArrival =
   | { state: 'added'; count: number; already: number; rated: number; unrated: number }
   | { state: 'waiting'; count: number; kept: boolean }
 
+const TOO_BIG = 'That file is too big. Exports are usually well under 20 MB.'
+
 interface Props {
   existing: readonly Wine[]
+  /** `existing` has loaded, or given up. A shared file is read only then, so duplicates are counted. */
+  cellarSettled: boolean
   pro: boolean
   /** Tasted wines a free account still has room for; null when there is no cap. */
   freeSlots: number | null
@@ -82,6 +90,7 @@ const plural = (n: number, word = 'wine') => `${n.toLocaleString()} ${word}${n =
  */
 export function ImportHistorySheet({
   existing,
+  cellarSettled,
   pro,
   freeSlots,
   canHoldBack,
@@ -219,8 +228,8 @@ export function ImportHistorySheet({
 
   async function readFile(file: File) {
     setError(null)
-    if (file.size > 20 * 1024 * 1024) {
-      fail('too_big', 'That file is too big. Exports are usually well under 20 MB.')
+    if (file.size > MAX_IMPORT_BYTES) {
+      fail('too_big', TOO_BIG)
       return
     }
     setReading(true)
@@ -322,6 +331,74 @@ export function ImportHistorySheet({
   const sheet = useSheetDismiss({ onClose, locked: busy })
   useTabTap({ close: onClose, slideClose: () => void sheet.close(true), busy: () => busy, covered: () => covered })
   const closeSheet = () => void sheet.close()
+
+  // A file another app shared while this sheet is open, or the one it was opened for (#940).
+  const shared = useSharedFile()
+  const screen = useScreenClear(shared !== null)
+  /** Taken by this sheet, and read once the cellar is there. Closing the sheet lets go of it. */
+  const [fromShare, setFromShare] = useState<SharedFile | null>(null)
+  const [asking, setAsking] = useState(false)
+  const sharedStep = sharedFileInImport({
+    step,
+    between: reading || asking || sheet.closing !== false,
+    arriving: arriving !== null,
+    covered: covered || screen === 'covered',
+  })
+  const arrivingNow = useRef(false)
+  arrivingNow.current = arriving !== null
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!shared) return
+    // Something just opened over this: `screen` says so next.
+    if (sharedStep !== 'say' && somethingOpen()) return
+    if (sharedStep === 'say') saySharedFileWaits(shared)
+    else if (sharedStep === 'load') {
+      unsaySharedFileWaits()
+      setError(null)
+      setFromShare(takeSharedFile())
+    } else if (sharedStep === 'ask' && 'problem' in shared) {
+      // Nothing to choose between: what is open stays.
+      takeSharedFile()
+      showToast(shared.problem === 'too_big' ? TOO_BIG : SHARED_FILE_WORDS.unopened, 'error')
+    } else if (sharedStep === 'ask') {
+      unsaySharedFileWaits()
+      setAsking(true)
+      void askConfirm({
+        title: 'Use the new file?',
+        message: "The one you're looking at hasn't been imported.",
+        confirmLabel: 'Use new file',
+        cancelLabel: 'Keep this one',
+      }).then((useNew) => {
+        // The sheet went while this was asked: the app opens the file, unless they said no.
+        if (!mounted.current) {
+          if (!useNew) takeSharedFile()
+          return
+        }
+        setAsking(false)
+        // Pro came meanwhile, and its wines are going in.
+        if (useNew && arrivingNow.current) return
+        const next = takeSharedFile()
+        if (!useNew || !next) return
+        chooseAnother()
+        setFromShare(next)
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shared, sharedStep, screen])
+  useLayoutEffect(() => {
+    if (!fromShare || !cellarSettled) return
+    setFromShare(null)
+    if ('file' in fromShare) void readFile(fromShare.file)
+    else if (fromShare.problem === 'too_big') fail('too_big', TOO_BIG)
+    else fail('unopened', SHARED_FILE_WORDS.unopened)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromShare, cellarSettled])
   function seeCellar() {
     onSeeCellar()
     closeSheet()
@@ -385,6 +462,16 @@ export function ImportHistorySheet({
                     <strong>CellarTracker:</strong> on the CellarTracker website, export your tasting notes and
                     pick that file.
                   </li>
+                  {/* Android can't share to Decanti yet (#940). */}
+                  {nativePlatform() === 'ios' && (
+                    <>
+                      <li>From Mail, Gmail or a drive app, you can also share the file and choose Decanti.</li>
+                      <li>
+                        To pick from Google Drive or OneDrive: tap Choose file, then Browse, the ⋯ button, then Edit, and
+                        switch them on.
+                      </li>
+                    </>
+                  )}
                 </ul>
               </details>
               <input
@@ -410,10 +497,10 @@ export function ImportHistorySheet({
                 <button
                   type="button"
                   className="btn primary upload-local-single"
-                  disabled={reading}
+                  disabled={reading || fromShare !== null}
                   onClick={() => inputRef.current?.click()}
                 >
-                  {reading ? 'Reading…' : 'Choose file'}
+                  {reading || fromShare ? 'Reading…' : 'Choose file'}
                 </button>
               </div>
               <button type="button" className="link-btn rank-reveal-done" onClick={closeSheet}>

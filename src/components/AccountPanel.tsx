@@ -706,7 +706,12 @@ export function AccountPanel({
           </section>
 
           <section className="account-section">
-            <form className="account-profile-form" onSubmit={handleSaveProfile}>
+            <form
+              className="account-profile-form"
+              // A shared file waits for it (useSharedFile.ts).
+              data-unsaved={typedRef.current && displayName !== (profile?.displayName ?? '') ? '' : undefined}
+              onSubmit={handleSaveProfile}
+            >
               <label className="field">
                 <span>Display name</span>
                 <input
@@ -993,7 +998,7 @@ export function AccountPanel({
           )}
 
           {showCode && canCheckout && (!pro || referralOnly) && (
-            <form className="account-code-row sub-code-row" onSubmit={handleRedeem}>
+            <form className="account-code-row sub-code-row" data-unsaved={code.trim() ? '' : undefined} onSubmit={handleRedeem}>
               <input
                 value={code}
                 onChange={(e) => {

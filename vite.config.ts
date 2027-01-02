@@ -147,7 +147,7 @@ function harnessStandIns() {
   return [
     ...(process.env.HARNESS_STORE === '1' ? [standIn(/^\.\.?\/(lib\/)?revenueCat$/, 'store.ts')] : []),
     ...(process.env.HARNESS_TAB_BAR === '1' ? [standIn(/^\.\.?\/(lib\/)?nativeTabBar$/, 'tabBar.ts')] : []),
-    ...(process.env.HARNESS_PHONE === '1' ? [standIn(/^(\.\.?\/(lib\/)?platform|@capacitor\/(app|browser)|@capacitor-community\/admob)$/, 'phone.ts')] : []),
+    ...(process.env.HARNESS_PHONE === '1' ? [standIn(/^(\.\.?\/(lib\/)?platform|@capacitor\/(app|browser|filesystem)|@capacitor-community\/admob)$/, 'phone.ts')] : []),
     ...(process.env.HARNESS_EVENTS === '1' ? [standIn(/^posthog-js$/, 'posthog.ts')] : []),
   ]
 }

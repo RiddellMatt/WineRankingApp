@@ -806,7 +806,7 @@ export function FriendsPanel({
           <section className="friends-add">
             <h3>Add a friend</h3>
             <p className="friends-hint">Invite with their Decanti sign-in email.</p>
-            <div className="friends-add-row">
+            <div className="friends-add-row" data-unsaved={email.trim() ? '' : undefined}>
               <input
                 type="email"
                 aria-label="Their Decanti sign-in email"

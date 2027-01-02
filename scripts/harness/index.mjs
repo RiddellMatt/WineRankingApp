@@ -475,6 +475,33 @@ export async function finishSignIn(page, { error = null } = {}) {
   await page.evaluate((url) => window.harnessPhone.fire('appUrlOpen', { url }), `${MOBILE_AUTH_REDIRECT}?${new URLSearchParams(answer)}`)
 }
 
+const INBOX = 'file:///private/var/mobile/Containers/Data/Application/A1/Documents/Inbox/'
+/**
+ * With `phone: 'ios'`: another app shares this file to Decanti (#940). iOS puts a copy in the app's Inbox
+ * and opens the app with its address. `cold`: the app was closed, so the page loads again.
+ * `gone`: the copy can't be read. Returns the address.
+ */
+export async function shareFile(page, { name, buffer = '' }, { cold = false, gone = false } = {}) {
+  const url = INBOX + encodeURIComponent(name)
+  const files = gone ? {} : { [url]: Buffer.from(buffer).toString('base64') }
+  if (cold) {
+    await page.addInitScript(({ url, files }) => {
+      if (sessionStorage.getItem('harness.shared') === url) return
+      sessionStorage.setItem('harness.shared', url)
+      Object.assign(window.harnessPhone, { files, launchUrl: url })
+    }, { url, files })
+    await page.reload()
+  } else {
+    await page.evaluate(({ url, files }) => {
+      window.harnessPhone.files = { ...window.harnessPhone.files, ...files }
+      window.harnessPhone.fire('appUrlOpen', { url })
+    }, { url, files })
+  }
+  return url
+}
+/** With `phone: 'ios'`: the addresses of the shared copies still on the phone. */
+export const sharedCopies = (page) => page.evaluate(() => Object.keys(window.harnessPhone.files ?? {}))
+
 /** Opens the Pro sheet from the cellar, the way a guest or free account does. */
 export async function openPaywall(page) {
   const entry = page.locator('.cellar-free-used, .limit-banner button')

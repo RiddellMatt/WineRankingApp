@@ -20,7 +20,7 @@ export function SettingsCommitBar({
   onCancel,
 }: Props) {
   return (
-    <div className={`settings-commit ${className}`.trim()}>
+    <div className={`settings-commit ${className}`.trim()} data-unsaved={dirty ? '' : undefined}>
       {hint && <p className="account-hint">{hint}</p>}
       {error && <p className="form-error">{error}</p>}
       {saved && !dirty && !error && <p className="auth-info">Saved.</p>}

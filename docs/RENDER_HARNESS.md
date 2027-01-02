@@ -65,6 +65,8 @@ await page.close() // the script ends once every page is closed
 
   The installed build is 100; `build: '99'` changes it, and `null` makes it unreadable. The file that says which builds are too old allows any: answer `GET https://decantiwine.com/app-version.json` in `routes` to show "Time to update" (#454). A link that leaves the app, such as its store button, is noted in `openedInBrowser` and opens nothing.
 
+  `shareFile(page, { name, buffer })` hands the app a file from another app, as iOS does (#940): a copy with a `file://` address, told through `appUrlOpen`. `{ cold: true }` starts the app with it (`getLaunchUrl` then gives it too, as on a phone), `{ gone: true }` makes it unreadable, and `sharedCopies(page)` lists the copies not deleted yet. Only these files go through the stand-in; the rest of Filesystem is the browser's.
+
   `privacyOptions: 'REQUIRED'` (or `'UNKNOWN'`; the default is `'NOT_REQUIRED'`) is what Google's SDK says about Ad privacy choices, and shows that row in More. Its form is a stand-in: `window.harnessPhone.privacyForms` counts how often it was opened, and `endPrivacyForm()` closes it, or fails it with an error message (#558).
 
   `ads: 'eea'` or `'other'` makes the phone a fresh install that runs ads, in or outside the EEA. None are drawn: `window.harnessPhone.adCalls` lists the consent forms, tracking prompts and banners the app asked for. Google's consent check takes 400 ms (#558).
