@@ -282,7 +282,7 @@ for (const size of ['375x667', '430x932']) {
     }
     await run(`header-failed-${size}-${textScale}`, { account: 'free', size, theme, textScale, scans: answers([]) }, async (page, { cellar, shot }) => {
       await choose(page, 'menu')
-      await page.locator('.scan-failed, .scan-failed-card').first().waitFor()
+      await page.locator('.scan-failed-card').first().waitFor()
       await page.waitForTimeout(500)
       await headerInPlace(page, 'after a failed scan')
       cellar.open()

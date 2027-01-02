@@ -1,0 +1,32 @@
+# Files that aren't a wine list don't offer Decanti in their share menu: a .txt, a PDF and a photo (#940).
+# A .csv goes first, by the same steps, and has to offer it both in the app row and behind "More": without
+# that, not finding it for the others would prove nothing.
+# screen: cellar
+# files: shared-csv.csv shared-txt.txt shared-pdf.pdf shared-photo.jpg
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- runFlow:
+    file: ../flow-parts/look-for-decanti.yaml
+    env:
+      FILE: shared-csv
+- assertTrue: ${output.inRow && output.inMore}
+- runFlow:
+    file: ../flow-parts/look-for-decanti.yaml
+    env:
+      FILE: shared-txt
+- assertTrue: ${!output.inRow && !output.inMore}
+- runFlow:
+    file: ../flow-parts/look-for-decanti.yaml
+    env:
+      FILE: shared-pdf
+- assertTrue: ${!output.inRow && !output.inMore}
+- runFlow:
+    file: ../flow-parts/look-for-decanti.yaml
+    env:
+      FILE: shared-photo
+- assertTrue: ${!output.inRow && !output.inMore}

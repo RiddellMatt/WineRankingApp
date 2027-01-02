@@ -36,6 +36,9 @@ for flow in $FLOWS; do
   [ -f "$FLOWS_DIR/$flow.yaml" ] || stop "SIM_FLOWS: there is no flow '$flow'. The flows are: $(cd "$FLOWS_DIR" && ls -- *.yaml | sed 's/\.yaml$//' | tr '\n' ' ')"
   photo=$(sed -n 's/^# photo: //p' "$FLOWS_DIR/$flow.yaml")
   [ -z "$photo" ] || [ -f "$PHOTOS_DIR/$photo" ] || stop "The flow '$flow' needs $PHOTOS_DIR/$photo, which isn't there."
+  for file in $(sed -n 's/^# files: //p' "$FLOWS_DIR/$flow.yaml"); do
+    [ -f "$PHOTOS_DIR/share/$file" ] || stop "The flow '$flow' needs $PHOTOS_DIR/share/$file, which isn't there."
+  done
   if grep -q '^# server: yes$' "$FLOWS_DIR/$flow.yaml"; then SERVER_FLOWS="$SERVER_FLOWS $flow"; fi
   if grep -q '^# store: yes$' "$FLOWS_DIR/$flow.yaml"; then STORE_FLOWS="$STORE_FLOWS $flow"; fi
 done
