@@ -5,6 +5,7 @@ import { appleIdsOf, revokeAppleAccess, type AppleFailure } from '../_shared/app
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import { cleanGuestPhotos } from '../_shared/guestPhotoCleanup.ts'
 import { captureServerError } from '../_shared/posthog.ts'
+import { holdForDeletion } from '../_shared/reportHolds.ts'
 
 /** How long a finished deletion may wait for the failure report to be sent. */
 const REPORT_MS = 2000
@@ -39,7 +40,11 @@ Deno.serve(async (req) => {
     }))
     const reported = appleFailure ? reportAppleFailure(appleFailure) : null
 
-    await removeAccountFiles(admin, user.id)
+    // Before any file goes. Never throws, and ends in 13 seconds whatever fails (#1138).
+    const { keep, failed } = await holdForDeletion(admin, user.id)
+    const holdReported = failed ? reportHoldFailure(failed) : null
+
+    await removeAccountFiles(admin, user.id, keep)
 
     const accessToken = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '') ?? ''
     if (accessToken) {
@@ -49,7 +54,12 @@ Deno.serve(async (req) => {
       }
     }
 
-    const { error: deleteError } = await admin.auth.admin.deleteUser(user.id)
+    let { error: deleteError } = await admin.auth.admin.deleteUser(user.id)
+    if (deleteError && keep.size > 0) {
+      // In case a file that was left is what stops it: the deletion comes first.
+      await removeAccountFiles(admin, user.id)
+      deleteError = (await admin.auth.admin.deleteUser(user.id)).error
+    }
     if (deleteError) {
       console.error('delete-account: deleteUser failed', deleteError.message)
       await captureServerError('delete-account', deleteError, { step: 'delete_user' })
@@ -61,7 +71,7 @@ Deno.serve(async (req) => {
 
     // Its wines are gone by now, so only someone else's can still need those files (#947).
     await Promise.race([removeGuestPhotos(admin, user.id), new Promise((resolve) => setTimeout(resolve, GUEST_PHOTOS_MS))])
-    if (reported) await Promise.race([reported, new Promise((resolve) => setTimeout(resolve, REPORT_MS))])
+    if (reported || holdReported) await Promise.race([Promise.all([reported, holdReported]), new Promise((resolve) => setTimeout(resolve, REPORT_MS))])
     // Older builds ignore appleAccess. Without an Apple login it isn't there.
     return jsonResponse(appleIds ? { ok: true, appleAccess: appleFailure ? 'not_removed' : 'removed' } : { ok: true })
   } catch (err) {
@@ -77,6 +87,12 @@ async function removeGuestPhotos(admin: SupabaseClient, userId: string): Promise
   if (errors.length === 0 && kept === 0) return
   console.error('delete-account: guest photos not all removed:', kept, errors)
   await captureServerError('delete-account', new Error(errors[0] ?? 'Guest in use again, photos kept'), { step: 'guest_photos', kept })
+}
+
+/** The step only: no name, path or report. */
+async function reportHoldFailure(step: string): Promise<void> {
+  console.error('delete-account: report hold not finished:', step)
+  await captureServerError('delete-account', new Error(`Report hold not finished: ${step}`), { step: `hold_${step}` })
 }
 
 /** Only what AppleFailure holds: the step, the HTTP status and Apple's error name. */

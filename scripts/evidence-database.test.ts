@@ -229,7 +229,7 @@ const real = { fetch: globalThis.fetch, log: console.log, warn: console.warn, er
 test.before(() => {
   for (const name of ['log', 'warn', 'error'] as const) console[name] = (...args: unknown[]) => void said.push(args.map(String).join(' '))
   globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
-    const full = /\/storage\/v1\/object\/(evidence\/.+)$/.exec(String(url))?.[1]
+    const full = /\/storage\/v1\/object\/((?:evidence|report-holds)\/.+)$/.exec(String(url))?.[1]
     if (full) return readStored(full, new Headers(init?.headers))
     said.push(String(init?.body))
     return new Response('{}')

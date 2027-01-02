@@ -5,7 +5,9 @@
  * Then the photo files of guests whose wines moved to another account, once
  * nothing needs them (#947). Then the guest accounts whose wines all moved 30
  * days ago (#1030): only counted, until the setting DELETE_LEFTOVER_GUESTS is
- * exactly "on". None of them stops another.
+ * exactly "on". Then what is kept for a report after an account was deleted:
+ * copies what is still waiting, and deletes what is past its date (#1138). None
+ * of them stops another.
  * Called by a Supabase cron job with the x-push-dispatch-secret header, like
  * send-trial-reminders.
  */
@@ -15,6 +17,7 @@ import { secretKey } from '../_shared/keys.ts'
 import { cleanGuestPhotos } from '../_shared/guestPhotoCleanup.ts'
 import { deleteLeftoverGuests, deletesLeftoverGuests, leftoverCounts } from '../_shared/leftoverGuests.ts'
 import { captureServerError } from '../_shared/posthog.ts'
+import { cleanReportHolds } from '../_shared/reportHolds.ts'
 import { cleanScanUploads } from '../_shared/scanUploadCleanup.ts'
 
 /** Up to 100 files each. */
@@ -47,8 +50,14 @@ Deno.serve(async (req) => {
       console.log('clean-scan-uploads: leftover guests', JSON.stringify(counts))
       await captureServerError('clean-scan-uploads', new Error('Leftover guests, counts'), counts)
     }
+    const holds = await cleanReportHolds(admin)
+    if (holds && (holds.held || holds.waiting || holds.originals || holds.ended)) {
+      const { held, waiting, originals, ended } = holds
+      console.log('clean-scan-uploads: report holds', JSON.stringify({ held, waiting, originals, ended }))
+      if (waiting > 0) await captureServerError('clean-scan-uploads', new Error('Report holds, files still waiting'), { waiting })
+    }
     const { checked, deleted } = scans
-    const errors = [...scans.errors, ...guests.errors]
+    const errors = [...scans.errors, ...guests.errors, ...(holds?.errors ?? [])]
     if (errors.length > 0) {
       console.error('clean-scan-uploads: some of it failed:', errors)
       await captureServerError('clean-scan-uploads', new Error(errors[0]), { failed: errors.length })
