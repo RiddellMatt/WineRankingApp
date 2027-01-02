@@ -3,7 +3,7 @@ import { confirmEmail } from '../confirmEmail.mjs'
 import { finishSignIn, openPaywall, shareFile, sharedCopies } from '../index.mjs'
 import {
   closePro, comeBack, fillEmail, gate, goProFromImport, importFile, importSheet, importTitle, later, openEditProfile, openSaveSheet, pickImport,
-  saveSheet, signIn, submit, tap, versionFile, WAYS_IN, withApp, withImport,
+  saveSheet, signIn, submit, tap, typeWine, versionFile, WAYS_IN, withApp, withImport,
 } from '../check-helpers.mjs'
 
 export const name = 'a shared file waits for whatever is open, a form above all, then opens; an open import takes it or asks which file to keep (#940)'
@@ -57,6 +57,25 @@ const PLACES = {
       assert.equal(await importSheet(page).count(), 0, 'between details and the form')
       await page.locator('.wine-form-backdrop').getByRole('button', { name: /^(Close|Cancel)$/ }).first().click()
     },
+  },
+  'the add form, then the ranking its save opens': {
+    open: (page) => typeWine(page, 'Later Rated'),
+    leave: async (page) => {
+      await page.locator('.wine-form-submit').click()
+      const reveal = page.locator('.rank-reveal-panel[aria-labelledby="rank-reveal-title"]')
+      await reveal.waitFor()
+      await later(1200)
+      assert.equal(await importSheet(page).count(), 0, 'over the ranking')
+      await reveal.getByRole('button', { name: /^(Done|Not now|See my cellar)/ }).first().click()
+    },
+  },
+  'the 21 or older question': {
+    open: async (page) => {
+      await page.locator('.cellar-segment-btn').nth(1).click()
+      await page.locator('.wishlist-list').getByRole('button', { name: /^Find / }).first().click()
+      await page.locator('.shop-age-gate').waitFor()
+    },
+    leave: (page) => page.locator('.shop-age-gate .btn.ghost').click(),
   },
   'the Pro sheet': { account: 'free', open: openPaywall, leave: closePro },
   'the save sheet': {

@@ -101,6 +101,18 @@ export const check = async () => {
     await importTitle(page, '2 wines from your spreadsheet')
   })
 
+  // No connection, a cellar saved on the phone: as with a picked file, a wine it has already isn't new.
+  await withImport({}, async (page, server) => {
+    server.add(1)
+    await page.reload()
+    await page.locator('.wine-list .wine-name', { hasText: 'Import Wine 1' }).first().waitFor()
+    await page.waitForLoadState('networkidle')
+    await page.context().setOffline(true)
+    await page.locator('.offline-banner').waitFor()
+    await shareFile(page, importFile(3))
+    await importTitle(page, '2 wines from your spreadsheet')
+  })
+
   // What an earlier launch left is cleared, and the file this launch is for still opens.
   await withApp({ account: 'pro', phone: 'ios' }, async (page) => {
     await page.addInitScript(() => {
