@@ -40,6 +40,8 @@ await page.close() // the script ends once every page is closed
   await assertClearOfTabBar(restore) // or: if (await isUnderTabBar(restore)) ...
   ```
 
+- **Controls near the bottom, or anything new that is sticky or solid:** check by pixels (hidden against shown) and by hit tests, with a toast and the Pro sheet's footer. Each alone missed a fault (#443, #410).
+- **Waiting:** wait for the thing being checked, never for a set time; a busier machine breaks the timed ones (PR #906).
 - **Text past the app's range:** `openApp` refuses it. A stress test can pass `textBeyondPhone: true`, but what it shows can't happen on a phone.
 - **Going offline partway:** `await page.context().setOffline(true)`, and `false` to reconnect. The fake backend follows.
 - **Signed out:** `openApp({ account: 'signed-out' })` waits for the welcome screen. Anonymous sign-up is answered; a reset email isn't, and a form sign-up only with the routes below. Apple and Google end in "work in the Decanti app", because this is a browser (but see `phone` below).
@@ -62,6 +64,8 @@ await page.close() // the script ends once every page is closed
   ```
 
   The installed build is 100; `build: '99'` changes it, and `null` makes it unreadable. The file that says which builds are too old allows any: answer `GET https://decantiwine.com/app-version.json` in `routes` to show "Time to update" (#454). A link that leaves the app, such as its store button, is noted in `openedInBrowser` and opens nothing.
+
+  `shareFile(page, { name, buffer })` hands the app a file from another app, as iOS does (#940): a copy with a `file://` address, told through `appUrlOpen`. `{ cold: true }` starts the app with it (`getLaunchUrl` then gives it too, as on a phone), `{ gone: true }` makes it unreadable, and `sharedCopies(page)` lists the copies not deleted yet. Only these files go through the stand-in; the rest of Filesystem is the browser's.
 
   `privacyOptions: 'REQUIRED'` (or `'UNKNOWN'`; the default is `'NOT_REQUIRED'`) is what Google's SDK says about Ad privacy choices, and shows that row in More. Its form is a stand-in: `window.harnessPhone.privacyForms` counts how often it was opened, and `endPrivacyForm()` closes it, or fails it with an error message (#558).
 
@@ -123,7 +127,7 @@ A pass here isn't a pass on a phone. Say so in reports.
 - **Pro sheet:** prices are the fallbacks in `src/config.ts`. There is no 14-day trial text, trial timeline or store name, so the real sheet is taller for someone who can start a trial. Nothing can be bought (but see `store: true` above): for a free account, buying and restoring end in an error; for a guest, both open the "Save your account" sheet, as on a phone.
 - **Engine:** Chromium, not the iPhone's WebKit. No status bar or notch inset, keyboard (`pretendKeyboard(page)` in `check-helpers.mjs` covers the bottom 260 px while a field has the focus), haptics, ads, push, camera or native share sheet. On a phone, free accounts also lose room to the ad banner.
 - **Tab bar:** a plain, opaque stand-in, on top of everything and with working tabs, not Apple's glass. It has no icons, so Stats shows no lock. It is 83px, the height on a Face ID iPhone. An iPhone SE (375×667) has no home indicator, so its real bar is 49px and the stand-in is stricter there. Without `--tabbar ios` you see the Android and web dock.
-- **Motion:** runs with reduced motion on.
+- **Motion:** runs with reduced motion on, so it can't see a bug inside an animation. When a change waits on, or can be interrupted by, a slide or a swipe back, add a case with motion on (#649).
 - **Clock and ids:** every run starts at noon in New York on 17 June 2026, then ticks. The December recap doesn't show.
 - **Offline cold start:** the app is opened once online, then again without signal, so the cellar shows the copy saved on the phone. With `--offline` the sign-in token is fresh; call `expireSession` for one that ran out, as on a phone an hour later.
 - **Account:** the ranking question is answered and the taste quiz card skipped, so neither covers the cellar. There are no friends or activity; `checks/friend-lookup-limit.mjs` shows how to add some through `routes`.

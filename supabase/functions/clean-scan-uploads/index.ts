@@ -3,7 +3,9 @@
  * functions delete each photo when they finish; this catches the ones they
  * never saw, such as an upload whose request was lost with the connection.
  * Then the photo files of guests whose wines moved to another account, once
- * nothing needs them (#947). Neither stops the other.
+ * nothing needs them (#947). Then the guest accounts whose wines all moved 30
+ * days ago (#1030): only counted, until the setting DELETE_LEFTOVER_GUESTS is
+ * exactly "on". None of them stops another.
  * Called by a Supabase cron job with the x-push-dispatch-secret header, like
  * send-trial-reminders.
  */
@@ -11,6 +13,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { jsonResponse } from '../_shared/cors.ts'
 import { secretKey } from '../_shared/keys.ts'
 import { cleanGuestPhotos } from '../_shared/guestPhotoCleanup.ts'
+import { deleteLeftoverGuests, deletesLeftoverGuests, leftoverCounts } from '../_shared/leftoverGuests.ts'
 import { captureServerError } from '../_shared/posthog.ts'
 import { cleanScanUploads } from '../_shared/scanUploadCleanup.ts'
 
@@ -37,14 +40,25 @@ Deno.serve(async (req) => {
       console.warn('clean-scan-uploads: guests in use again, photos kept:', guests.kept)
       await captureServerError('clean-scan-uploads', new Error('Guest in use again, photos kept'), { kept: guests.kept })
     }
+    // Read on each run, so that taking the setting away stops it at once.
+    const leftover = await deleteLeftoverGuests(admin, deletesLeftoverGuests(Deno.env.get('DELETE_LEFTOVER_GUESTS')))
+    const counts = leftover && leftoverCounts(leftover)
+    if (counts) {
+      console.log('clean-scan-uploads: leftover guests', JSON.stringify(counts))
+      await captureServerError('clean-scan-uploads', new Error('Leftover guests, counts'), counts)
+    }
     const { checked, deleted } = scans
     const errors = [...scans.errors, ...guests.errors]
     if (errors.length > 0) {
       console.error('clean-scan-uploads: some of it failed:', errors)
       await captureServerError('clean-scan-uploads', new Error(errors[0]), { failed: errors.length })
-      return jsonResponse({ error: 'Failed', checked, deleted, guestPhotos: guests.removed, failed: errors.length }, 500)
+      return jsonResponse({ error: 'Failed', checked, deleted, guestPhotos: guests.removed, ...(counts && { leftoverGuests: counts }), failed: errors.length }, 500)
     }
-    return jsonResponse({ ok: true, checked, deleted, guestPhotos: guests.removed })
+    const leftoverFailed = Object.keys(leftover?.failed ?? {}).length > 0
+    return jsonResponse(
+      { ok: !leftoverFailed, checked, deleted, guestPhotos: guests.removed, ...(counts && { leftoverGuests: counts }) },
+      leftoverFailed ? 500 : 200,
+    )
   } catch (err) {
     console.error('clean-scan-uploads failed:', err)
     await captureServerError('clean-scan-uploads', err)

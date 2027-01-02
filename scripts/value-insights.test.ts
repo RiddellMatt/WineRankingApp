@@ -1,88 +1,64 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { greatForLess, priceVerdict } from '../src/lib/valueInsights.ts'
-import type { Wine } from '../src/types.ts'
+import { priceVerdict } from '../src/lib/valueInsights.ts'
 
-let n = 0
-const wine = (price: number | null, score: number, region = '', varietal = ''): Wine =>
-  ({
-    id: String((n += 1)),
-    name: `Wine ${n}`,
-    winery: '',
-    vintage: null,
-    type: 'Red',
-    varietal,
-    region,
-    price,
-    ratingEnjoyment: score,
-    ratingScale: 10,
-    rating: score,
-    notes: '',
-    purchasedAt: '',
-    status: 'tried',
-    addedAt: 0,
-  }) as Wine
+const LABELS = ['Under $15', '$15–25', '$25–40', '$40–75', '$75+']
 
-test('needs enough priced bottles', () => {
-  assert.equal(priceVerdict([wine(10, 8), wine(50, 8), wine(null, 9)]), null)
+/** One pair per price range, cheapest first: how many scored wines, and their average as shown. */
+const verdict = (...rows: [number, number][]) =>
+  priceVerdict(LABELS.map((label, i) => ({ label, count: rows[i]?.[0] ?? 0, avg: rows[i]?.[0] ? rows[i]![1] : null, wines: [] })))
+
+const NONE: [number, number] = [0, 0]
+
+test('no verdict without two ranges of three scored wines', () => {
+  assert.equal(verdict(), null)
+  assert.equal(verdict([6, 8]), null)
+  assert.equal(verdict([2, 7], [2, 8], [2, 9]), null)
+  assert.equal(verdict([5, 7], [2, 9]), null)
 })
 
-test('cheaper bottles enjoyed as much', () => {
-  const v = priceVerdict([wine(12, 8), wine(15, 8), wine(18, 8), wine(40, 8), wine(60, 8.2), wine(80, 8)])
-  assert.ok(v)
-  assert.equal(v.split, 40)
-  assert.match(v.sentence, /as much as pricier ones/)
+test('the headline agrees with the figures: the best range is in the middle (#1116)', () => {
+  // Three wines each at $20, $30 and $80. It used to say "under $30 as much as pricier ones".
+  assert.equal(verdict(NONE, [3, 8], [3, 9], NONE, [3, 7.5]), 'You score $25–40 bottles best')
 })
 
-test('spending more pays off', () => {
-  const v = priceVerdict([wine(10, 5), wine(12, 6), wine(14, 5), wine(50, 9), wine(60, 8), wine(70, 9)])
-  assert.ok(v)
-  assert.match(v.sentence, /Spending more pays off/)
-  assert.deepEqual([v.cheaperAvg, v.cheaperCount, v.pricierAvg, v.pricierCount], [5.3, 3, 8.7, 3])
+test('rising and falling averages', () => {
+  assert.equal(verdict([3, 8], [3, 8.2], [3, 8.5]), 'Pricier bottles score a little higher for you')
+  assert.equal(verdict([3, 5.3], NONE, NONE, [3, 8.7]), 'Spending more pays off for you')
+  assert.equal(verdict([3, 8.5], [3, 8]), 'You enjoy cheaper bottles more')
 })
 
-test('great for less lists above-average groups that cost less than average', () => {
-  const wines = [
-    wine(15, 9, 'Mendoza, Argentina'),
-    wine(18, 8.5, 'Mendoza, Argentina'),
-    wine(80, 9, 'Napa Valley, USA'),
-    wine(90, 9.5, 'Napa Valley, USA'),
-    wine(12, 4, 'Somewhere'),
-    wine(14, 5, 'Somewhere'),
-  ]
-  assert.deepEqual(
-    greatForLess(wines, 'region', 'balanced').map((g) => [g.label, g.avgPrice]),
-    [['Mendoza, Argentina', 17]],
-  )
+test('under 0.3 apart is about the same, either way round', () => {
+  assert.match(verdict([3, 8.25], [3, 8.5]) ?? '', /about the same/)
+  assert.match(verdict([3, 8.5], [3, 8.25]) ?? '', /about the same/)
+  assert.doesNotMatch(verdict([3, 8], [3, 8.3]) ?? '', /about the same/)
 })
 
-test('no verdict from fewer than three wines on a side', () => {
-  assert.equal(priceVerdict([wine(20, 7), wine(20, 7), wine(20, 7), wine(20, 7), wine(60, 9), wine(70, 9)]), null)
+test('a range of two wines on the chart can undo a headline', () => {
+  assert.equal(verdict([3, 8], [2, 9.5], [3, 8.5]), null, 'it averages higher than the best')
+  assert.equal(verdict([3, 8], [2, 6], [3, 8.1]), null, 'not about the same with a 6 between them')
+  assert.equal(verdict([3, 8], [2, 7], [3, 9]), 'You score $25–40 bottles best', 'not a steady rise')
 })
 
-test('a repeated price still gets a verdict when another split leaves three a side', () => {
-  const v = priceVerdict([20, 20, 20, 20].map((p) => wine(p, 7)).concat([60, 60, 60].map((p) => wine(p, 9))))
-  assert.ok(v)
-  assert.deepEqual([v.split, v.cheaperCount, v.cheaperAvg, v.pricierCount, v.pricierAvg], [60, 4, 7, 3, 9])
+test('two ranges that are level are not ranked', () => {
+  assert.equal(verdict([3, 9], [3, 7], [3, 9]), null)
 })
 
-test('great for less uses the same average as the rest of Stats', () => {
-  const region = 'Mendoza, Argentina'
-  const wines = [wine(10, 7, region), wine(12, 7, region), ...[50, 60, 70, 80].map((p) => wine(p, 6)), ...Array.from({ length: 10 }, () => wine(null, 9.5))]
-  assert.deepEqual(greatForLess(wines, 'region', 'balanced'), [], 'below the usual score, so not great')
+test('the cheapest range reads as words', () => {
+  assert.equal(verdict([3, 9], [3, 7], [3, 8]), 'You score bottles under $15 best')
 })
 
-test('averages are the ones the screen shows: a quarter step stays exact', () => {
-  const v = priceVerdict([10, 10, 10].map((p) => wine(p, 8.25)).concat([50, 50, 50].map((p) => wine(p, 9.25))))
-  assert.deepEqual([v?.cheaperAvg, v?.pricierAvg], [8.25, 9.25])
+test('a smaller range level with the best, or nearly, blocks it', () => {
+  assert.equal(verdict([2, 9], [3, 7], [3, 9]), null)
+  assert.equal(verdict(NONE, [2, 8.75], [3, 7], [3, 9]), null, 'within 0.3 below')
+  assert.equal(verdict([3, 7], [3, 9], [1, 8.75], [3, 7]), null, 'one bottle counts too')
+  // It blocks a "best", not a direction: the ranges that are compared still rise.
+  assert.equal(verdict(NONE, [1, 8.75], [3, 7], [3, 9]), 'Spending more pays off for you')
+  assert.equal(verdict([2, 8.5], [3, 7], [3, 9]), 'You score $25–40 bottles best', '0.5 below')
 })
 
-test('a quarter-point gap is no difference, either way round', () => {
-  const at = (cheap: number, dear: number) =>
-    priceVerdict([10, 10, 10].map((p) => wine(p, cheap)).concat([50, 50, 50].map((p) => wine(p, dear))))?.sentence ?? ''
-  assert.match(at(8.25, 8.5), /as much as/)
-  assert.match(at(8.5, 8.25), /as much as/)
-  assert.match(at(8, 8.5), /a little higher/)
-  assert.match(at(8.5, 8), /cheaper bottles more/)
-  assert.match(at(5, 6), /pays off/)
+test('no "spending more" while a dearer bottle than any compared scores lower', () => {
+  assert.equal(verdict([3, 7], [3, 8.5], NONE, NONE, [1, 3]), null)
+  assert.equal(verdict([3, 8], [3, 8.5], NONE, NONE, [1, 8.25]), null, 'a little higher, too')
+  assert.equal(verdict([3, 7], [3, 8.5], NONE, NONE, [1, 8.5]), 'Spending more pays off for you')
 })

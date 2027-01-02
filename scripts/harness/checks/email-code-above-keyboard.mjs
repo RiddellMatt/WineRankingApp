@@ -44,7 +44,8 @@ export const check = async () => {
       await page.locator('.reset-code-input').fill('000000')
       await page.getByText("That code didn't work.").waitFor()
       await seen(page, `${screen}, wrong code`, '#auth-code-error', '.reset-code')
-      mail.next['POST verify'] = null
+      // A guest's code is checked before it is sent (#1136).
+      mail.next[screen === 'guest' ? 'POST rpc/is_my_email_code' : 'POST verify'] = null
       await page.locator('.reset-code-input').fill('111111')
       await page.getByText("Couldn't reach Decanti.").waitFor()
       await seen(page, `${screen}, no answer`, '#auth-code-error', '.auth-code-said .auth-submit')

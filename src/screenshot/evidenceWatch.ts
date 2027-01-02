@@ -101,7 +101,7 @@ function leaving(page: HTMLElement, title: string): boolean {
 }
 
 /** Why the control can't be seen and tapped, at its middle and near each edge, or null. */
-function unreachable(el: HTMLElement | null, name: string): string | null {
+function unreachable(el: HTMLElement | null, name: string, drawn = el): string | null {
   if (!el) return `no ${name}`
   const box = el.getBoundingClientRect()
   const area = clearArea()
@@ -109,8 +109,10 @@ function unreachable(el: HTMLElement | null, name: string): string | null {
   if (box.top < area.top - 0.5) return `${name} is ${(area.top - box.top).toFixed(1)}px under the status bar`
   if (box.left < -0.5 || box.right > innerWidth + 0.5) return `${name} runs off the side`
   if (opacityOf(el) < 0.1) return `${name} is invisible`
-  const [midX, midY] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2]
-  const points = [[midX, midY], [midX, box.top + 3], [midX, box.bottom - 3], [box.left + 3, midY], [box.right - 3, midY]]
+  // Paint is looked for on what is `drawn`, where a control's tap area is larger than that.
+  const shown = seeing && drawn ? drawn.getBoundingClientRect() : box
+  const [x0, y0] = [(shown.left + shown.right) / 2, (shown.top + shown.bottom) / 2]
+  const points = [[x0, y0], [x0, shown.top + 3], [x0, shown.bottom - 3], [shown.left + 3, y0], [shown.right - 3, y0]]
   // A grabber's tap area may reach over the top of the title under it.
   if (el.matches('h2')) points.splice(1, 1)
   for (const [x, y] of points) {
@@ -605,7 +607,8 @@ function sheets(): Reading[] {
   // Cancel is none of the three, so closing with it says nothing here.
   if (closedBy) readings.push({ check: `share-closed-by-${closedBy}`, problems: [closedBy === 'middle' && 'scrolling the middle closed the sheet'] })
 
-  const reveal = one('.rank-reveal-panel')
+  // The import borrows the panel's looks and isn't what follows a save.
+  const reveal = one('.rank-reveal-panel:not(.import-sheet)')
   if (reveal && !share) {
     const buttons = all('.rank-reveal-footer button', reveal)
     readings.push({ check: 'saved-buttons', problems: [buttons.length < 3 && 'a button is missing', ...buttons.map((b) => unreachable(b, `"${b.textContent?.trim()}"`))], facts: buttons.map((b) => b.textContent?.trim()).join('/') })
@@ -618,8 +621,11 @@ function sheets(): Reading[] {
   }
 
   const wine = one('.wine-detail-sheet')
-  if (wine && !share && !shop && !one('.confirm-sheet')) {
-    readings.push({ check: 'wine-details', problems: [unreachable(one('.wine-detail-name', wine), 'the name'), unreachable(one('.sheet-close', wine), 'Close'), ...all('.wine-detail-footer button', wine).map((b) => unreachable(b, `"${b.getAttribute('aria-label') ?? b.textContent}"`))] })
+  // A badge or a level comes down over the top of the sheet, and goes again.
+  if (wine && !share && !shop && !one('.confirm-sheet') && !passing('.badge-toast, .xp-toast')) {
+    // Close's tap area reaches under the fade below the header; its disc doesn't.
+    const close = one('.sheet-close', wine)
+    readings.push({ check: 'wine-details', problems: [unreachable(one('.wine-detail-name', wine), 'the name'), unreachable(close, 'Close', (close && one('.sheet-close-disc', close)) ?? close), ...all('.wine-detail-footer button', wine).map((b) => unreachable(b, `"${b.getAttribute('aria-label') ?? b.textContent}"`))] })
   }
 
   const tiers = one('.badge-tiers-modal')
@@ -912,9 +918,14 @@ function proSheet(): Reading[] {
   const readings: Reading[] = []
   // Wherever the sheet stands by then: coming back online can move it.
   if (how.startsWith('back')) readings.push({ check: `pro-close:${how}`, problems: always, facts: `${facts} scrolled=${sheet.scrollTop.toFixed(0)}` })
-  if (plansMoved) readings.push({ check: `pro-chose:${plansMoved.plan}:${how}`, problems: [Math.abs(plansMoved.by) > 0.5 && `the plans moved ${plansMoved.by.toFixed(1)}px`, ...always], facts })
+  // The sheet scrolls to keep the plans where they were, and WebKit scrolls by whole pixels: up to 1px is left over (0.7 on iOS 16.4).
+  if (plansMoved) readings.push({ check: `pro-chose:${plansMoved.plan}:${how}`, problems: [Math.abs(plansMoved.by) > 1 && `the plans moved ${plansMoved.by.toFixed(1)}px`, ...always], facts })
   const parts = `pro-parts:${how}`
-  if (!partsSaid.has(parts) && all('.pro-paywall-timeline li', sheet).length > 0) readings.push({ check: parts, problems: [wrongPrices, ...priceProblems(sheet), ...proParts(sheet)], facts })
+  if (!partsSaid.has(parts) && all('.pro-paywall-timeline li', sheet).length > 0) {
+    readings.push({ check: parts, problems: [wrongPrices, ...priceProblems(sheet), ...proParts(sheet)], facts })
+    // The rest comes with the next reading: right after that scroll and back, iOS 16.4 doesn't find the sticky arrow where it stands.
+    return readings
+  }
   const seen = plans.getBoundingClientRect()
   if (sheet.scrollTop < 1) {
     // Somebody has to see that there is more: the arrow, unless the prices are there already.
@@ -1016,7 +1027,113 @@ function tellServer(check: string): void {
 const moving = () =>
   document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number))
 
-const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets(), ...friendReply(), ...photoSaid(), ...badgeToast(), ...proSheet()]
+// ---------------------------------------------------------------- #940
+
+let importSheets = 0
+/** Counts each time the import comes up, so a file that opens it a second time changes the next check's number. */
+function countImportSheets(): void {
+  let up = false
+  const look = () => {
+    const now = one('.import-sheet') !== null
+    if (now && !up) importSheets += 1
+    up = now
+  }
+  look()
+  new MutationObserver(look).observe(document.body, { childList: true, subtree: true })
+}
+
+/** The import that first showed each type, counted from the launch. */
+const openedAt = new Map<string, number>()
+
+/** A file another app shared, in the preview. Its two wines name its type (scripts/fixtures/share/). */
+function sharedImport(): Reading[] {
+  const sheet = one('.import-sheet')
+  if (!sheet) return []
+  const names = all('.import-top-name', sheet).map((name) => name.textContent?.trim() ?? '')
+  const type = /^Shared (Csv|Tsv|Xlsx|Zip) /.exec(names[0] ?? '')?.[1]
+  if (!type) return []
+  const listed = [...names].sort().join()
+  if (!openedAt.has(type)) openedAt.set(type, importSheets)
+  return [{
+    check: `shared-${type.toLowerCase()}:sheet-${importSheets}`,
+    problems: [
+      openedAt.get(type) !== importSheets && 'the import opened for this file a second time',
+      listed !== `Shared ${type} One,Shared ${type} Two` && `the preview lists "${listed}"`,
+      unreachable(one('.rank-reveal-footer .btn.primary', sheet), 'the add button'),
+    ],
+  }]
+}
+
+// ---------------------------------------------------------------- #1016, #939
+
+/** A notice at this selector is up. These go by themselves after a few seconds, so what lies under one is measured then. */
+const passing = (notices: string) => one(notices) !== null
+
+/** The Add tab as it opens: all of it, without scrolling. */
+function addTab(): Reading[] {
+  const frame = one('.finder:not(.is-compact)')
+  if (!frame || one('.modal-backdrop') || one('[role="dialog"]')) return []
+  // Results or a failed scan under the frame make a longer tab, which is meant to scroll: it isn't as it opens.
+  if (one('.menu-results') || one('.scan-failed-card')) return []
+  // Not the offline pill or an offer that waits: those stay, so the buttons have to be clear of them.
+  if (passing('.toast:not(.floating-offer .toast), .badge-toast, .xp-toast')) return []
+  // Menu and Shelf have no "Type it in". With neither pressed, it is looked for.
+  const typed = !['Menu', 'Shelf'].includes(one('.finder-modes [aria-pressed="true"]', frame)?.textContent?.trim() ?? '')
+  const page = document.scrollingElement
+  return [{
+    check: 'add-tab-fits',
+    problems: [
+      unreachable(one('.finder-shutter', frame), 'the camera button'),
+      typed && unreachable(all('.finder-side', frame).find((b) => b.textContent?.includes('Type it in')) ?? null, '"Type it in"'),
+      (scrollerOf(frame) || (page && page.scrollHeight > innerHeight + 1)) && 'the Add tab scrolls',
+    ],
+  }]
+}
+
+/** Why the control can't be seen and touched above the keyboard, or null. */
+function notAboveKeyboard(el: HTMLElement, name: string): string | false {
+  const box = el.getBoundingClientRect()
+  if (box.top < clearArea().top - 0.5) return `${name} is ${(clearArea().top - box.top).toFixed(1)}px under the status bar`
+  const under = underKeyboard(el, name)
+  if (under) return under
+  const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2)
+  return !(hit && el.contains(hit)) && `${name} is covered at its middle`
+}
+
+/** A field of the wine form being typed in: it shows above the keyboard. The app puts the save button away meanwhile. */
+function formKeyboard(): Reading[] {
+  const field = document.activeElement
+  if (!keyboardHeight || !(field instanceof HTMLElement) || !field.matches('input, textarea')) return []
+  const form = field.closest<HTMLElement>('.wine-form-modal')
+  const which = field.id === 'wine-name' ? 'name' : field.matches('textarea') ? 'note' : field.closest('.place-picker') ? 'place' : null
+  if (!form || !which) return []
+  return [{
+    check: `form-keyboard:${which}`,
+    problems: [notAboveKeyboard(field, 'the field')],
+    facts: placeOf(field, which),
+  }]
+}
+
+/** "Rate it" on a wine with no score: the form comes up with the whole rating in view. */
+function rateIt(): Reading[] {
+  const form = one('.wine-form-modal')
+  const save = form && one('.wine-form-submit', form)
+  const rating = form && one('.form-ratings-quick', form)
+  const body = form && one('.wine-form-body', form)
+  // The new wine's form has a rating too.
+  if (!rating || !body || !save || save.textContent?.trim() !== 'Save changes' || keyboardHeight) return []
+  const [part, room] = [rating.getBoundingClientRect(), body.getBoundingClientRect()]
+  return [{
+    check: 'rate-it',
+    problems: [
+      part.top < room.top - 0.5 && `the rating starts ${(room.top - part.top).toFixed(1)}px above the form`,
+      part.bottom > room.bottom + 0.5 && `the rating ends ${(part.bottom - room.bottom).toFixed(1)}px below the form`,
+      unreachable(rating, 'the rating'),
+    ],
+  }]
+}
+
+const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets(), ...friendReply(), ...photoSaid(), ...badgeToast(), ...proSheet(), ...sharedImport(), ...addTab(), ...formKeyboard(), ...rateIt()]
 
 /** Both ways of reading the screen, as one. */
 function readTwice(): Reading[] {
@@ -1034,6 +1151,7 @@ export function watchEvidence(): void {
   if (watching) return
   watching = true
   if (isFirstRun()) watchFirstRun()
+  countImportSheets()
   window.addEventListener('touchstart', (event) => {
     // Whatever moves from here on is this finger's doing.
     lifted = null

@@ -206,7 +206,7 @@ The first run (build 6b3308fb3bb6ddfaccf4b96e, iOS 16.4, iPhone SE) typed the em
 
 ### The server out of reach, with the app left open (`friend-request-fails`, `way-in-unreachable`, `unsent-comes-back`, `photo-unreachable`, iOS)
 
-`friend-request-fails` passed on iOS 16.4 and `way-in-unreachable` passed there after a first failure (below); the other two have not run on a simulator. All pass in Chromium against the same stand-in server, where each also fails for every fault put in on purpose. None closes the app.
+`friend-request-fails` passed on iOS 16.4 and `way-in-unreachable` passed there after a first failure (below); the other two passed there on 2027-01-01. All pass in Chromium against the same stand-in server, where each also fails for every fault put in on purpose. None closes the app.
 
 - `friend-request-fails` (#614): signed in, a friend request the server refuses (500), then one it drops, both sent from the keyboard. The stand-in finds one made-up person, `refused@example.com`, and takes no request for anyone.
 - `way-in-unreachable` (#452 A): signed out, "Try it first" and then the email form. Only the largest text size settles it: the size is in the check's name, so a run at another size fails. The form's message is "Couldn't reach Decanti. Check your connection and try again.", not the "You need a connection…" that "Try it first" gives. The flow goes from the email to the password with the keyboard's "next". Its first run (build `6b33b001c8468018db1db3c0`, iOS 16.4, default text size) failed on `email-said`, 94.5px under the keyboard, and that was the app's fault (#890). Fixed since: it passed at the largest text on 2026-12-29 (Codemagic `6b33ed57bb550616d4bd43cc`, 13.2 min). The replay in Chromium also taps the password field after putting the keyboard away, and does both at the default size.
@@ -215,13 +215,30 @@ The first run (build 6b3308fb3bb6ddfaccf4b96e, iOS 16.4, iPhone SE) typed the em
 
 ### Believing it is offline, and a stand-in store (`offline-welcome`, `offline-badge`, `pro-sheet`, iOS)
 
-**These settle layout and nothing else.** The simulator is online throughout. The stand-in server tells the app that the phone has no connection, and in `pro-sheet` a stand-in answers for the App Store. What iOS itself reports in airplane mode, and what the real store sends, still take a phone. Not yet run on a simulator. They pass in Chromium against the same stand-in server, where each also fails for every fault put in on purpose.
+**These settle layout and nothing else.** The simulator is online throughout. The stand-in server tells the app that the phone has no connection, and in `pro-sheet` a stand-in answers for the App Store. What iOS itself reports in airplane mode, and what the real store sends, still take a phone. All three passed on iOS 16.4 on 2027-01-01 (#1107). They pass in Chromium against the same stand-in server, where each also fails for every fault put in on purpose.
 
 - **The switch.** Only the start screen `welcome-offline` has it (`src/screenshot/standInPhone.ts`): the app asks the server about three times a second whether it is offline, puts that answer in front of `navigator.onLine`, and sends the event a phone would. It asks once before the first screen is drawn, so the app can also be opened offline. `DECANTI_PHONE pretends to be offline` in the evidence log says when. It is otherwise `welcome`, except that the app may open again with nobody signed in.
 - **The store.** `# store: yes` (only with `server: yes`) builds a made-up RevenueCat key into the second web bundle, and only with that key does the app get the made-up store: $59.99 a year with a 14-day trial, $6.99 a month, nothing ever sold. Flows of one run share that bundle, so one with a store can't be mixed with other server flows. The store build fails on that key, as it contains the stand-in server's (`check_ios_links.py`).
 - `offline-welcome` (#412): the pill under the four ways in and both legal links, when the connection drops and when the app is opened without one; then, as a guest, the pill above the guide and every button of its six steps. Run it at the default text size and at the largest.
 - `offline-badge` (#800): signed in as `wishes@example.com`, whom the stand-in gives two wines to try, a third is saved offline. "Curator unlocked" has to stand above the message and the pill, then lower once the pill has gone. The toasts last 4.5 seconds, and both places have to be measured in that time: a FAIL that only says `badge-toast:came-down` is missing may be a slow simulator.
 - `pro-sheet` (#416, #390), largest text only: the size is in the check's name. The app scrolls the sheet itself to measure each part, once online and once offline.
+
+### A file shared with the app (`share-file`, `share-file-closed`, `share-not-offered`, iOS)
+
+A flow asks with `# files: <file> ...` (from `scripts/fixtures/share`): the script puts them in the Files app under On My iPhone (the folder of `group.com.apple.FileProvider.LocalStorage`). The flow then opens each file's share menu in Files and taps Decanti (`mobile/flow-parts/`). With `# share: yes` the app may keep no copy afterwards, anywhere in its data:
+
+```
+DECANTI_SHARE_INBOX PASS name=share-file
+```
+
+Every file has two wines that name its type, and the app logs `shared-<type>:sheet-<n>`, where `n` counts the times the import has come up since the app started, so an import that opens twice fails the next check. It also fails the run when a file is handed over a second time (`shared-<type>:delivered-again`, remembered across launches), when a handed-over file can't be read (`shared:unopened`), or when a file's import opens again. A second and a half after each delivery it looks in both Inbox folders (`shared-<type>:inbox-empty`), because the next launch clears leftovers away before the script's own look at the end.
+
+Maestro can work Files' share menu: `share-file` and `share-file-closed` passed on an iPhone SE, iOS 26.5 (build 6b38a7cb1ee72bdb60e564d9, 2027-01-02). The `delivered-again` and `inbox-empty` lines were added after it, and neither they nor `share-not-offered` have run on a simulator. After the first share flow that fails, the run goes on to learn what it can (`scripts/sim-share.sh`), and the flow stays failed:
+
+- `DECANTI_SHARE_OPENURL PASS|FAIL`: whether `simctl openurl` with the file reaches the app, with no menu. Not expected to: Decanti is only an alternate for these types.
+- `DECANTI_SHARE_STANDIN PASS|FAIL`, per file: a copy in the app's Inbox, and its address handed over by a stand-in for iOS (`screenshot-share.txt`, `src/screenshot/startCellar.ts`). This shows the real file plugin reading and deleting the copy and the import showing it. It never shows that sharing works.
+
+`share-not-offered` looks for Decanti in the share menu of a .txt, a PDF and a photo: along the app row to its end, and behind "More" (`mobile/flow-parts/look-for-decanti.yaml`). A .csv goes first by the same steps and has to show it in both places, or the flow fails: an absence found by steps that can't find Decanti means nothing. The names on the "More" list (`Apps`, `Suggestions`) come from knowledge of iOS, not from a run.
 
 ### Measurements (`DECANTI_LAYOUT`, `DECANTI_NATIVE`, `DECANTI_DATA`)
 
@@ -236,6 +253,11 @@ DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under 
 
 | Checks | Measured |
 | --- | --- |
+| `shared-<type>:sheet-<n>` | A shared file's preview lists exactly its two wines, with the add button clear of the tab bar, and it is the first time the import opens for that file |
+| `shared-<type>:delivered`, `:inbox-empty` (`DECANTI_DATA`) | The app took the file in, and shortly after no copy is in its Inbox folders |
+| `add-tab-fits` | The Add tab as it opens: the camera button (and under Label "Type it in") is clear of the tab bar, the offline pill and anything else that stays, and it doesn't scroll. Not read with results or a failed scan below, or while a toast or badge is up |
+| `form-keyboard:<name, note or place>` | The field being typed in, in the wine form, is whole above the keyboard and not covered. The save button isn't measured: the app hides it while the keyboard is up |
+| `rate-it` | Editing a wine, with no keyboard: the whole rating is inside the form's visible part |
 | `ranking-open`, `ranking-middle`, `ranking-end`, `ranking-momentum` | The fade is there while choices are below, leaves the first choice clear, and is gone at the last one; it isn't see-through or behind the choices. `ranking-momentum` needs the list to glide at least 20px further than the finger moved, over at least 50 ms, up to the last choice: a run where it never does fails. "Not now" can be tapped |
 | `menu-cards`, `menu-buttons`, `menu-prices`, `menu-last` | A score and a price on four of the five sample wines, whole and over nothing else, and the buttons of each open wine whole and apart; the same once all five wines are open; each price on one line, their ends lined up, and the buttons side by side (375 wide, default text, once the four priced wines are open); the last wine's buttons at the end of the list, once it is open |
 | `menu-saved:<price>` | Neither the open wine, on the page and on the screen, nor anything in it moved by over half a pixel when the button turned to "Saved to try", and that label is whole |
@@ -318,19 +340,25 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 # 10. iOS 16.4: someone signed in, and the keyboard's Send. Failed once, at the slide-to-type introduction
 #     (build 6b3308fb3bb6ddfaccf4b96e), since handled; then passed in 19.0 minutes (build 6b3319a1df99ad1f61111019).
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=friend-not-found --var FLOW_WAIT=300 --out <scratchpad>/run-10
-# 11 to 14. iOS 16.4: the server out of reach with the app left open, one flow a build; about 15 to 19 minutes each.
-#     friend-request-fails passed (build 6b33653f1c40c6dca8259c33); unsent-comes-back and photo-unreachable have not run.
+# 11 to 14. iOS 16.4: the server out of reach with the app left open, one flow a build; about 10 to 15 minutes each.
+#     friend-request-fails passed (build 6b33653f1c40c6dca8259c33); so did unsent-comes-back (6b37c4476e55298b74f5d721) and photo-unreachable (6b37c7ee9d31dc44887e29a7).
 #     way-in-unreachable needs the largest text.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=friend-request-fails --var FLOW_WAIT=300 --out <scratchpad>/run-11
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=way-in-unreachable --var FLOW_WAIT=300 --out <scratchpad>/run-12
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=unsent-comes-back --var FLOW_WAIT=420 --out <scratchpad>/run-13
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=photo-unreachable --var FLOW_WAIT=420 --out <scratchpad>/run-14
-# 15 to 18. iOS 16.4: layout while the app believes it is offline, and the Pro sheet with a stand-in store. Not yet run;
-#     about 15 to 19 minutes each. offline-welcome runs at both text sizes, one a build; pro-sheet needs the largest.
+# 15 to 18. iOS 16.4: layout while the app believes it is offline, and the Pro sheet with a stand-in store. Passed
+#     2027-01-01 (#1107), about 11 to 16 minutes each. offline-welcome runs at both text sizes, one a build; pro-sheet needs the largest.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=offline-welcome --var FLOW_WAIT=420 --out <scratchpad>/run-15
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=offline-welcome --var FLOW_WAIT=420 --out <scratchpad>/run-16
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=offline-badge --var FLOW_WAIT=300 --out <scratchpad>/run-17
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=pro-sheet --var FLOW_WAIT=420 --out <scratchpad>/run-18
+```
+
+```
+# 19. Shared files and a first wine: #940, #1016, #939, #1054. 13.9 minutes without share-not-offered (build 6b38a7cb1ee72bdb60e564d9:
+#     both share flows passed, first-wine-keyboard failed on its own taps, since fixed). All four are not run yet.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="share-file first-wine-keyboard share-file-closed share-not-offered" --var FLOW_WAIT=330 --out <scratchpad>/run-19
 ```
 
 The other minutes are estimates: a build has cost about 4 to 5 before its first screen, once 10 on a slow machine (6b2ec916) and once 11 (6b32988e), and a flow about 2 (five flows took 15.1, build 6b2e469dde917bfa14402e50; a 16.2 run 12.5, 6b2e8fa5). These flows are longer. Together they pass a batch's 25 minutes, so ask first or run them in separate batches. To run one slow part alone, name only that flow or screen.
@@ -339,6 +367,8 @@ What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`
 
 | Flow | Check | Settles | Still open |
 | --- | --- | --- | --- |
+| `share-file`, `share-file-closed` (passed, iOS 26.5, without the delivery and Inbox lines), `share-not-offered` (`SIM_RUNTIME=26.5`; not run yet) | #940 in the simulator | Shown: each of the four types opens the import with the app running and closed, and none is left at the end. With all three passing now: each is handed over and opened once, each closed launch's copy is gone before the next, and a .txt, a PDF and a photo don't offer Decanti | A Pages or Keynote file; Mail and drive apps (a phone); a file while the app is busy |
+| `first-wine-keyboard` (`SIM_RUNTIME=26.5`; failed once on its own taps, since fixed, not run since) | #1016, #939 | Partly, for an iPhone SE at the default text size: the Add tab fits on a Pro or ad-free start; name, note and place stay above the keyboard; "Rate it" opens with the rating in view; a wine saves (#1054) | An ad, larger text, a Face ID iPhone, a label scan, whether the form jumps on the way |
 | `menu-taste` | #327 | Partly: the line opens the sliders and a second tap closes them, at the size run | The smooth unfold, and the colour after a tap |
 | `share-sheet`, with the `badge-tiers` and `quiz` screens (largest text) | #406, #414, #419 | All but "look as before at the default size" | That clause stays open until someone compares run 3's pictures with the same sheets drawn in Chromium, at 375x667 and the default size, from commit `bf7cab31`, the last one before #445 changed them. The iPhone's own text drawing will differ a little; look for moved or resized parts. The saved wine is a sample, not a real save. Badge tiers open by themselves, not from a profile |
 | `after-save` | #406 | Nothing more than `share-sheet` does | |
@@ -359,11 +389,11 @@ What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`
 | `friend-not-found` on `ios-sim-old` (passed, iOS 16.4) | #593 | In full, for an iPhone SE at the default text size: Send on the keyboard looks the address up once, and the reply is above the keyboard and the tab bar | Another keyboard (its height differs by language and kind), larger text, and what the real server answers, its daily limit included |
 | `friend-request-fails` on `ios-sim-old` (passed, iOS 16.4) | #614 | In full, for an iPhone SE at the default text size: a refused request and one that never got there each say so above the keyboard and the tab bar | Another keyboard, larger text, and the real server's refusals |
 | `way-in-unreachable` on `ios-sim-old`, largest text (passed 2026-12-29, after #890 was fixed) | #452 A | Partly: both messages are whole on the screen of an iPhone SE, the form's above the keyboard when the person came by "next" | Airplane mode; the password field tapped by hand; VoiceOver reading the message |
-| `unsent-comes-back` on `ios-sim-old` (not run yet) | #524 | Partly, for a guest: the line shows, goes by itself with the app open and after the background, and each wine arrives once | A real Wi-Fi with no internet; the background for minutes, when iOS stops the app; VoiceOver; Android |
-| `photo-unreachable` on `ios-sim-old` (not run yet) | #447 | Partly: Remove and Change photo each say within 5 seconds that the connection dropped, and both work once it is back, without a restart | Airplane mode, where iOS itself says it is offline; a HEIC or iCloud photo; the real server; Android |
-| `offline-welcome` on `ios-sim-old`, default and largest text (not run yet) | #412 | Partly, for an iPhone SE: the pill leaves every way in, both legal links and every button of the guide free, with the simulator's own safe areas | That iOS tells the app it is offline, at launch and when the connection drops: a phone in airplane mode |
-| `offline-badge` on `ios-sim-old` (not run yet) | #800 | The layout, for an iPhone SE at the default text size: the badge above the message and the pill, clear of both bars, and down once the pill has gone | A phone really offline; the badge after the message has gone too; whether it slides smoothly |
-| `pro-sheet` on `ios-sim-old`, largest text (not run yet) | #416, #390 | Partly, for an iPhone SE: Close, every part of the sheet, whole prices, plans that stay still, and the arrow, online and offline | The store's own prices and trial, "looks as before" at the default size, the ad banner; for #390, a pinned footer, the gap above the tab bar and the Add wine sheet |
+| `unsent-comes-back` on `ios-sim-old` | #524 | Partly, for a guest: the line shows, goes by itself with the app open and after the background, and each wine arrives once | A real Wi-Fi with no internet; the background for minutes, when iOS stops the app; VoiceOver; Android |
+| `photo-unreachable` on `ios-sim-old` | #447 | Partly: Remove and Change photo each say within 5 seconds that the connection dropped, and both work once it is back, without a restart | Airplane mode, where iOS itself says it is offline; a HEIC or iCloud photo; the real server; Android |
+| `offline-welcome` on `ios-sim-old`, default and largest text | #412 | Partly, for an iPhone SE: the pill leaves every way in, both legal links and every button of the guide free, with the simulator's own safe areas | That iOS tells the app it is offline, at launch and when the connection drops: a phone in airplane mode |
+| `offline-badge` on `ios-sim-old` | #800 | The layout, for an iPhone SE at the default text size: the badge above the message and the pill, clear of both bars, and down once the pill has gone | A phone really offline; the badge after the message has gone too; whether it slides smoothly |
+| `pro-sheet` on `ios-sim-old`, largest text | #416, #390 | Partly, for an iPhone SE: Close, every part of the sheet, whole prices, plans that stay still, and the arrow, online and offline | The store's own prices and trial, "looks as before" at the default size, the ad banner; for #390, a pinned footer, the gap above the tab bar and the Add wine sheet |
 | `menu-scan` on `ios-sim-old` (iOS 16.4) | #519 | The basic scan of a menu: the app's own button, the iPhone's photo picker and the on-device reader, ending in the five wines by name | A photo taken with the camera, and a real menu: this one is clean print. A store guest with free AI scans left gets the AI scan first, and the basic one through "Use basic scan" or once they are used up; the reader is the same, those ways to it aren't tried |
 | `ocr` on `ios-sim-old` (iOS 16.4) | #519 | Partly: both cores read the sample label | A menu |
 | the `pro` screen | #416 | Partly, by looking: the top of the sheet | Prices, plans, trial and Restore |

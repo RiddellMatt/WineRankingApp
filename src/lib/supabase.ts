@@ -4,6 +4,7 @@ import { createNativeAuthStorage } from './capacitorAuthStorage'
 import { createJwtFutureRetryFetch } from './jwtFutureRetry'
 import { createSavedSession } from './savedSession'
 import { getSupabaseEnv, looksLikePlaceholderConfig } from './supabaseConfig'
+import { SAVE_WAIT_MS, withTimeLimit } from './timeLimit'
 
 const { url, anonKey } = getSupabaseEnv()
 
@@ -42,6 +43,63 @@ const cancelling = (send: typeof fetch): typeof fetch => (input, init) => {
   return send(input, signal ? { ...init, signal } : init)
 }
 
+/** The server's code, here, for a session that isn't the guest's who asked. */
+const OTHER_ACCOUNT = 'other_account'
+
+/** One for each code a guest has on its way: whether an account is that guest's. Tries can overlap. */
+const savingGuests = new Set<(id: string | undefined) => boolean>()
+
+function savesGuest(input: RequestInfo | URL, init?: RequestInit): boolean {
+  const address = input instanceof Request ? input.url : String(input)
+  return /\/auth\/v1\/verify(\?|$)/.test(address) && (JSON.parse(String(init?.body ?? 'null')) as { type?: string } | null)?.type === 'email_change'
+}
+
+/**
+ * An accepted code only ever saves the guest who is on this phone (#1081). auth-js stores and announces whatever
+ * session it is handed, so one for any other account is turned into a refusal before auth-js sees it, and ended.
+ */
+const onlyThisGuest = (send: typeof fetch): typeof fetch => async (input, init) => {
+  const response = await send(input, init)
+  if (!response.ok || !savesGuest(input, init)) return response
+  const answer = (await response.clone().json().catch(() => null)) as { access_token?: string; user?: { id?: string } } | null
+  if (!answer?.access_token || [...savingGuests].some((isOpen) => isOpen(answer.user?.id))) return response
+  void spareAuth().admin.signOut(answer.access_token, 'local').catch(() => {})
+  return new Response(JSON.stringify({ code: OTHER_ACCOUNT, error_code: OTHER_ACCOUNT, message: 'Not the account that asked' }), { status: 409, headers: { 'content-type': 'application/json' } })
+}
+
+/** Whether this is the code for the open guest's own request (`20270119_own_email_code.sql`). Throws without an answer. */
+async function isOwnCode(code: string): Promise<boolean> {
+  const { data, error } = await withTimeLimit(SAVE_WAIT_MS, async (signal) => getSupabase().rpc('is_my_email_code', { code }).abortSignal(signal))
+  if (error) throw error
+  if (typeof data !== 'boolean') throw new Error('No answer about the code')
+  return data
+}
+
+/**
+ * Sends a guest's code, once it is checked against their own request (#1136). Without a clear yes it isn't sent:
+ * `sent` is false then. `isOpen` is asked again when each answer arrives. `otherAccount`: the code was accepted,
+ * but not for them, and nothing on this phone has changed.
+ */
+export async function verifyCodeOfGuest(guest: string, email: string, token: string, isOpen: (id: string | undefined) => boolean) {
+  const unsent = (error: { message: string; code?: string } | null) => ({ session: null, error, otherAccount: false, sent: false })
+  try {
+    // A refusal reads as the server's own for a wrong code.
+    if (!(await isOwnCode(token))) return unsent({ code: 'otp_expired', message: 'Token has expired or is invalid' })
+  } catch (error) {
+    console.error('Checking the code failed:', error)
+    return unsent(error as { message: string })
+  }
+  // They left while it was being checked.
+  if (!isOpen(guest)) return unsent(null)
+  savingGuests.add(isOpen)
+  try {
+    const { data, error } = await getSupabase().auth.verifyOtp({ email, token, type: 'email_change' })
+    return { session: data.session, error, otherAccount: error?.code === OTHER_ACCOUNT, sent: true }
+  } finally {
+    savingGuests.delete(isOpen)
+  }
+}
+
 /** Undefined when the browser blocks it: auth-js then keeps the session in memory. */
 function browserStorage(): Storage | undefined {
   try {
@@ -68,7 +126,7 @@ export function getSupabase(): SupabaseClient {
         ...(storage ? { storage: savedSession.keepingStorage(storage) } : {}),
       },
       global: {
-        fetch: cancelling(gate.guard(savedSession.keepingFetch(createJwtFutureRetryFetch()))),
+        fetch: onlyThisGuest(cancelling(gate.guard(savedSession.keepingFetch(createJwtFutureRetryFetch())))),
       },
     })
   }
@@ -156,19 +214,20 @@ export async function renewOnceMore(timeoutMs: number) {
   return renewed
 }
 
-let signOuts = 0
+let spares = 0
+/** A client that saves nothing, for ending a session without touching the one on this phone. */
+const spareAuth = () =>
+  createClient(url!, anonKey!, {
+    auth: { storageKey: `${sessionKey}-ending-${++spares}`, persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: createJwtFutureRetryFetch() },
+  }).auth
+
 /**
  * The person's own sign-out: the session leaves this phone at once, even without
  * a connection. `everywhere` is false when they were told only this phone signs out.
  */
 export function endSession(everywhere = true): Promise<void> {
-  return savedSession.end(getSupabase().auth, () =>
-    createClient(url!, anonKey!, {
-      auth: { storageKey: `${sessionKey}-ending-${++signOuts}`, persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      global: { fetch: createJwtFutureRetryFetch() },
-    }).auth,
-    everywhere,
-  )
+  return savedSession.end(getSupabase().auth, spareAuth, everywhere)
 }
 
 export interface ProfileRow {

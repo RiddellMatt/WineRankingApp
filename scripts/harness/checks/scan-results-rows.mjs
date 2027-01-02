@@ -151,6 +151,8 @@ export const check = async () => {
       assert.match(said, /Your likely score\s+Based on (that|[^\n]+) and your overall average/, where)
       assert.equal(await merlot.locator('.score-likely-mark').count(), 1, `${where}: the hollow dot of a guess`)
       for (const label of ['Add to cellar', 'Save to try', 'Find a bottle']) assert.equal(await merlot.getByText(label, { exact: true }).count(), 1, `${where}: ${label}`)
+      // Saving to try is a bookmark; the heart means Favorite (DESIGN.md, #1104).
+      assert.match(await merlot.getByRole('button', { name: 'Save to try' }).locator('svg path').getAttribute('d'), /^M6\.5 3\.5h11/, `${where}: the bookmark on Save to try`)
       await merlot.locator('.menu-taste-toggle').click()
       assert.equal(await merlot.locator('.menu-taste-toggle').getAttribute('aria-expanded'), 'true', where)
 

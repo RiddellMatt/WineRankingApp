@@ -1,6 +1,7 @@
-import { compositeScore, isWineFavorite, wineEnjoyment } from './ranking'
-import { timesTried } from './winePours'
+import { compositeScore, wineEnjoyment } from './ranking'
+import { CLAIM_MIN } from './insightGroups'
 import { shownAverage } from './scoreScale'
+import { PLOT_MIN_IN_BAND, SAME_WITHIN, gapBetween } from './valueInsights'
 import { resolveWinePrices } from './winePrice'
 import type { RankingPreference, Wine } from '../types'
 
@@ -18,8 +19,10 @@ export interface BottlePriceBand {
   count: number
   /** Mean enjoyment, as shown. Null when the band has no rated bottles. */
   avg: number | null
-  /** The wines behind the average, for the chart. */
+  /** The wines behind the average. */
   wines: PricedBottle[]
+  /** Bottles in the range with no score: not counted above. */
+  unscored: number
 }
 
 export interface PricedBottle {
@@ -33,12 +36,11 @@ export const SWEET_SPOT_MIN_IN_BAND = 3
 /** How far under the best range the sweet spot may average. */
 export const SWEET_SPOT_WITHIN = 0.5
 
+/** Wines with a bottle price. Enjoyment is 0 while one has no score. */
 function pricedBottles(wines: Wine[]): PricedBottle[] {
   return wines.flatMap((wine) => {
     const price = resolveWinePrices(wine).bottlePrice
-    const enjoyment = wineEnjoyment(wine)
-    if (price == null || enjoyment <= 0) return []
-    return [{ id: wine.id, price, enjoyment }]
+    return price == null ? [] : [{ id: wine.id, price, enjoyment: wineEnjoyment(wine) }]
   })
 }
 
@@ -46,26 +48,32 @@ function pricedBottles(wines: Wine[]): PricedBottle[] {
 export function bottlePriceBands(wines: Wine[]): BottlePriceBand[] {
   const priced = pricedBottles(wines)
   return BOTTLE_BANDS.map((band) => {
-    const inBand = priced.filter((wine) => wine.price >= band.min && wine.price < band.max)
-    if (inBand.length === 0) return { label: band.label, count: 0, avg: null, wines: [] }
+    const all = priced.filter((wine) => wine.price >= band.min && wine.price < band.max)
+    const inBand = all.filter((wine) => wine.enjoyment > 0)
+    const unscored = all.length - inBand.length
+    if (inBand.length === 0) return { label: band.label, count: 0, avg: null, wines: [], unscored }
     const mean = inBand.reduce((sum, wine) => sum + wine.enjoyment, 0) / inBand.length
     return {
       label: band.label,
       count: inBand.length,
       avg: shownAverage(mean),
       wines: inBand,
+      unscored,
     }
   })
 }
 
 type RatedBand = BottlePriceBand & { avg: number }
 
+/** Ranges with an average of their own: one wine is not an average. */
+export const plottedBands = (bands: BottlePriceBand[]) =>
+  bands.filter((band): band is RatedBand => band.avg != null && band.count >= PLOT_MIN_IN_BAND)
+
 /**
  * The cheapest price range that scores within half a point of the best one:
  * where paying more stops adding much. Null when too few ranges have enough
  * wines to compare, when only the priciest range qualifies, which would just
- * say "spend more", or when a range with a wine or two scores higher still:
- * the chart shows that average, so a "best range" beside it would read as wrong.
+ * say "spend more", or when a range with a wine or two scores higher still.
  */
 export function bottleSweetSpot(bands: BottlePriceBand[]): { band: RatedBand; best: RatedBand } | null {
   const compared = bands.filter(
@@ -79,38 +87,44 @@ export function bottleSweetSpot(bands: BottlePriceBand[]): { band: RatedBand; be
   return band === compared[compared.length - 1] ? null : { band, best }
 }
 
-/** "1 favorite, 2 opened again", or nothing while there are none. */
-export function cellarCounts(wines: Wine[]): string {
-  const favorites = wines.filter((wine) => isWineFavorite(wine)).length
-  const repeats = wines.filter((wine) => timesTried(wine) > 1).length
-  const parts = []
-  if (favorites > 0) parts.push(`${favorites} ${favorites === 1 ? 'favorite' : 'favorites'}`)
-  if (repeats > 0) parts.push(`${repeats} opened again`)
-  return parts.join(', ')
+const TYPE_PLURALS: Record<string, string> = { Red: 'reds', White: 'whites', Rosé: 'rosés' }
+export const typePlural = (type: string) => TYPE_PLURALS[type] ?? `${type.toLowerCase()} wines`
+
+interface RatedType {
+  label: string
+  rated: number
+  avg: number
 }
 
-/** Scored wines a type needs before Stats says how it compares. */
-export const LIKED_MIN_IN_TYPE = 3
-/** Averages closer than this count as the same, as in priceVerdict. */
-const SAME_WITHIN = 0.3
-
-const TYPE_PLURALS: Record<string, string> = { Red: 'reds', White: 'whites', Rosé: 'rosés' }
-const typePlural = (type: string) => TYPE_PLURALS[type] ?? `${type.toLowerCase()} wines`
+/** Types with enough scored wines to compare, and those within a whisker of the best. */
+function topTypes(byType: RatedType[]): RatedType[] {
+  const types = byType
+    .filter((row) => row.rated >= CLAIM_MIN)
+    .map((row) => ({ ...row, avg: shownAverage(row.avg) }))
+    .sort((a, b) => b.avg - a.avg || b.rated - a.rated || a.label.localeCompare(b.label))
+  if (types.length < 2) return []
+  return types.filter((row) => gapBetween(types[0]!.avg, row.avg) < SAME_WITHIN)
+}
 
 /**
- * "You like reds best". Null until two types have enough scored wines to
- * compare, or when a type with fewer wines averages higher than the "best".
+ * The one type that scores best. Null until two types have enough scored
+ * wines, while two are about the same, or while a type with fewer wines
+ * averages higher, level or within 0.3 below.
  */
-export function likedTypes(byType: { label: string; rated: number; avg: number }[]): string | null {
-  const types = byType
-    .filter((row) => row.rated >= LIKED_MIN_IN_TYPE)
-    .map((row) => ({ ...row, avg: shownAverage(row.avg) }))
-    .sort((a, b) => b.avg - a.avg || b.rated - a.rated)
-  if (types.length < 2) return null
-  const top = types.filter((row) => types[0]!.avg - row.avg < SAME_WITHIN - 1e-9)
-  const beaten = byType.some((row) => row.rated > 0 && shownAverage(row.avg) > types[0]!.avg)
-  if (top.length === 1 && beaten) return null
-  if (top.length === 1) return `You like ${typePlural(top[0]!.label)} best`
+export function bestType(byType: RatedType[]): RatedType | null {
+  const top = topTypes(byType)
+  if (top.length !== 1) return null
+  const close = (row: RatedType) =>
+    row.rated > 0 && row.rated < CLAIM_MIN && gapBetween(top[0]!.avg, shownAverage(row.avg)) < SAME_WITHIN
+  return byType.some(close) ? null : top[0]!
+}
+
+/** "You like reds best", or which are about the same. Null when there is nothing to say. */
+export function likedTypes(byType: RatedType[]): string | null {
+  const best = bestType(byType)
+  if (best) return `You like ${typePlural(best.label)} best`
+  const top = topTypes(byType)
+  if (top.length < 2) return null
   if (top.length > 2) return 'You like several types about the same'
   return `You like ${typePlural(top[0]!.label)} and ${typePlural(top[1]!.label)} alike`
 }
@@ -131,9 +145,51 @@ export function scoreSpread(wines: Wine[], rankingPreference: RankingPreference)
     if (score <= 0) continue
     rated += 1
     // A score under 0.5 still belongs to the lowest column.
-    counts[Math.max(1, Math.round(score)) - 1]! += 1
+    counts[wholeScore(score) - 1]! += 1
   }
   const most = Math.max(...counts)
   const peaks = most === 0 ? [] : counts.flatMap((count, index) => (count === most ? [index + 1] : []))
   return { counts, rated, peaks }
 }
+
+export interface ScoreColumn {
+  /** The whole scores it holds: one, except a first column of low scores. */
+  from: number
+  to: number
+  count: number
+}
+
+/** "8", or "1–4" for the column that low scores share. */
+export const columnLabel = ({ from, to }: ScoreColumn) => (from === to ? String(to) : `${from}–${to}`)
+
+/** Columns that fit side by side on the smallest phone with 44px each to tap. */
+const COLUMNS_MAX = 7
+/** A cellar of high scores still starts here, so the columns keep their shape. */
+const COLUMNS_FROM = 6
+
+/** The columns from the lowest score given up to 10. When that is too many, the lowest ones share the first. */
+export function scoreColumns(spread: ScoreSpread): ScoreColumn[] {
+  const lowest = spread.counts.findIndex((count) => count > 0) + 1
+  const from = Math.min(COLUMNS_FROM, Math.max(lowest, 1))
+  const first = Math.max(from, 10 - COLUMNS_MAX + 1)
+  const columns: ScoreColumn[] = []
+  for (let score = first; score <= 10; score += 1) columns.push({ from: score, to: score, count: spread.counts[score - 1]! })
+  if (from < first) {
+    columns[0] = { from: 1, to: first, count: spread.counts.slice(0, first).reduce((sum, count) => sum + count, 0) }
+  }
+  return columns
+}
+
+/**
+ * The scores a headline may name: one or two, from five scored wines up with
+ * three on the score. None while the shared low column stands as tall, which would argue with it.
+ */
+export function namedPeaks(spread: ScoreSpread): number[] {
+  const most = Math.max(...spread.counts)
+  if (spread.rated < 5 || most < CLAIM_MIN || spread.peaks.length > 2) return []
+  const shared = scoreColumns(spread).find((column) => column.from !== column.to)
+  return shared && shared.count >= most ? [] : spread.peaks
+}
+
+/** The whole score a wine is counted under. */
+export const wholeScore = (score: number) => Math.max(1, Math.round(score))

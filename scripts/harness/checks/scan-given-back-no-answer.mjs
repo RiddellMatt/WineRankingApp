@@ -1,27 +1,13 @@
 import assert from 'node:assert/strict'
-import { cardFaults, CHECKING, comeBack, KEPT, later, looks, NONE_LEFT, scanCard, scanCounter, scanMenuPhoto, scansShown, withApp } from '../check-helpers.mjs'
+import { CHECKING, comeBack, formCard, inReach, KEPT, later, looks, NONE_LEFT, openAdd, scanCard, scanCounter, scanLabelPhoto, scanMenuPhoto, scansShown, withApp } from '../check-helpers.mjs'
 
 export const name = "scan: one that got no answer, and a label the app couldn't fill in, are given back, now or once the connection returns (#957)"
 
 const wines = (_, remaining) => ({ wines: [{ name: 'Plain Creek Pinot Noir', vintage: '2021', price: '$48' }], remaining })
 const LABEL = { name: 'Hill House', winery: 'Hill Estate', vintage: null, varietal: null, region: null, type: null, uncertain: [] }
-const openAdd = (page) => page.locator('.tabs-dock button, [aria-label="Tab bar"] button').filter({ hasText: 'Add' }).first().evaluate((each) => each.click())
-const formCard = (page) => page.locator('.scan-box .scan-failed-card')
 const untilAsked = async (server, times) => {
   for (let n = 0; n < 200 && server.asked.length < times; n++) await later(50)
   assert.equal(server.asked.length, times)
-}
-/** Opens the wine form and scans a label in it. */
-async function scanLabelPhoto(page) {
-  await openAdd(page)
-  await page.getByRole('button', { name: 'Type it in' }).click()
-  await page.locator('.scan-box').waitFor()
-  const photo = await page.evaluate(() => {
-    const canvas = Object.assign(document.createElement('canvas'), { width: 400, height: 500 })
-    canvas.getContext('2d').fillRect(0, 0, 400, 500)
-    return canvas.toDataURL('image/png').split(',')[1]
-  })
-  await page.locator('.scan-box input[type=file]').setInputFiles({ name: 'label.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
 }
 const shot = async (page, what, look) => {
   if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/957-${what}-${Object.values(look).join('-')}.png` })
@@ -33,18 +19,6 @@ const button = (page, label) => formCard(page).getByRole('button', { name: label
 const FINE = 'Your photo was fine. Something went wrong in the app.'
 const OURS = "Couldn't fill in the details"
 const DOWN = { status: 500, body: { message: 'down' } }
-/** As it opens, without a scroll: nothing cut off, and its first button wholly above the pinned "Add to cellar". At the usual text size, all of them. */
-async function inReach(page, look, where) {
-  await later(900)
-  assert.deepEqual(await cardFaults(formCard(page)), [], where)
-  const form = await page.locator('.wine-form-body').boundingBox()
-  const all = await formCard(page).getByRole('button').all()
-  for (const each of look.textScale > 100 ? all.slice(0, 1) : all) {
-    const box = await each.boundingBox()
-    assert.ok(box.y >= form.y && box.y + box.height <= form.y + form.height, `${where}: ${await each.innerText()} is at ${box.y}-${box.y + box.height}, the form shows ${form.y}-${form.y + form.height}`)
-  }
-}
-
 export const check = async () => {
   const cases = [
     // 4: the signal goes while the scan is out. It comes back in the open app, or after a restart.
@@ -146,15 +120,14 @@ export const check = async () => {
     // The same when no answer came, or a gateway's.
     ...[
       [() => null, "Couldn't connect", 'AI label scans need a connection. A basic scan reads the label on this phone instead.'],
-      [() => ({ status: 504, headers: { 'content-type': 'text/html' }, body: '<html></html>' })],
+      [() => ({ status: 504, headers: { 'content-type': 'text/html' }, body: '<html></html>' }), "The scan didn't go through", 'Something went wrong on our side.'],
     ].map(([answer, ...said]) => async () => {
       const server = scanCounter({ allowance: 2, used: 1, cap: 0, answer })
       await withApp({ account: 'guest', routes: server.routes }, async (page) => {
         await scanLabelPhoto(page)
-        const box = page.locator('.scan-box .scan-failed-card, .scan-box .scan-summary-error')
-        await box.waitFor()
-        assert.deepEqual(await box.locator('p').allInnerTexts(), said.length ? [...said, NONE_LEFT] : [`Couldn't read that photo. ${NONE_LEFT}`])
-        assert.deepEqual((await box.locator('button').allInnerTexts()).map((label) => label.trim()), ['Use basic scan', ...(said.length ? ['Try another photo'] : [])])
+        await formCard(page).waitFor()
+        assert.deepEqual(await words(page), [...said, NONE_LEFT])
+        assert.deepEqual((await labels(page)).map((label) => label.trim()), ['Use basic scan', ...(said[0] === "Couldn't connect" ? ['Try another photo'] : [])])
       })
     }),
 

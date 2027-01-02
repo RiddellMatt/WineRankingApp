@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { USER_GUIDE_STEPS } from '../src/lib/userGuide.ts'
 import { testParts } from './test-parts.ts'
 
 // The simulator run's text sizes, real taps and older iOS (#611), with
@@ -158,6 +159,10 @@ elif a[0] == "uninstall":
 elif a[0] == "get_app_container" and a[-1] == "app":
     if not os.path.exists(root + "/installed"): sys.exit("No such file or directory")
     print(open(root + "/installed").read())
+elif a[0] == "get_app_container" and a[-1] == "groups":
+    # The Files app's "On My iPhone".
+    if env("FAKE_NO_GROUPS"): sys.exit("No such file or directory")
+    print("group.com.apple.FileProvider.LocalStorage\t" + root + "/provider")
 elif a[0] == "get_app_container":
     print(root + "/data")
 elif a[0] == "launch" and not any(x.startswith("--stdout=") for x in a):
@@ -188,6 +193,13 @@ elif a[0] == "launch":
     if crash in ("dyld", "report", "silent"): sys.exit()
     # Capacitor prints nothing in Release: only the app's own file has the lines.
     if env("SIM_CONFIGURATION") == "Release": out = root + "/data/Documents/screenshot-log.txt"
+    # A copy handed over by the stand-in for iOS: read, deleted, and shown in the import.
+    share = root + "/data/Documents/screenshot-share.txt"
+    if os.path.exists(share):
+        copy = open(share).read()[len("file://"):]
+        os.remove(share)
+        if not env("FAKE_STANDIN_KEEPS"): os.remove(copy)
+        open(out, "a").write("DECANTI_LAYOUT PASS check=shared-%s:sheet-1 root=16 bar=583\\n" % copy.rsplit(".", 1)[1])
     size = open(root + "/size").read() if os.path.exists(root + "/size") else "large"
     px = env("FAKE_ROOT_PX") or (16 if size == "large" or env("FAKE_TEXT_STUCK") else 24)
     with open(out, "a") as f:
@@ -237,6 +249,7 @@ log="$FAKE_ROOT/data/Documents/screenshot-log.txt"
 for check in $(sed -n 's/^# needs: //p' "$last"); do
   [ "$check" = "$FAKE_MISSING" ] || echo "DECANTI_LAYOUT PASS check=$check root=24 bar=583" >> "$log"
 done
+[ -z "$FAKE_KEEPS_COPY" ] || { mkdir -p "$FAKE_ROOT/data/tmp/com.northline.decanti-Inbox" && echo x > "$FAKE_ROOT/data/tmp/com.northline.decanti-Inbox/shared-csv.csv"; }
 [ "$name" != guest-first-run ] || python3 "$FAKE_ROOT/bin/app.py" || exit 1
 [ "$name" != friend-not-found ] || python3 "$FAKE_ROOT/bin/app.py" "look up" || exit 1
 given=$(printf '%s\n' "$@" | sed -n 's/^SERVER=//p')
@@ -285,6 +298,7 @@ function run(script: string, env: Record<string, string>, bins: Record<string, s
       keyboardLog: read('screenshots/keyboard.log'), flowLog: read('screenshots/flows.log'), textLog: read('screenshots/text-size.log'), serverLog: read('screenshots/server.log'),
       ios: read(`${built}/Info.plist`), serverApp: { plist: read('build/stand-in/App.app/Info.plist'), files: existsSync(join(dir, 'build/stand-in/App.app/public')) ? readdirSync(join(dir, 'build/stand-in/App.app/public')).sort() : [] },
       devices: read('screenshots/devices.log'),
+      provided: existsSync(join(dir, 'provider/File Provider Storage')) ? readdirSync(join(dir, 'provider/File Provider Storage')).sort() : [],
       shots: existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).filter((file) => file.endsWith('.png')) : [],
     }
   } finally {
@@ -458,6 +472,59 @@ test('an older iOS is downloaded when missing and never swapped for the newest',
   assert.ok(!missing.calls.some((call) => call.startsWith('launch ')))
 })
 
+const SHARE = { SIM_SCREENS: 'none', SIM_FLOWS: 'share-file' }
+const FOUR = ['csv', 'tsv', 'xlsx', 'zip']
+const shareLines = (log: string) => log.split('\n').filter((line) => line.startsWith('DECANTI_SHARE_'))
+
+test('a share flow puts its files in the Files app, and passes only when the app kept no copy', () => {
+  const good = shoot(SHARE)
+  assert.equal(good.status, 0, good.output)
+  assert.deepEqual(good.provided, FOUR.map((type) => `shared-${type}.${type}`))
+  assert.deepEqual(shareLines(good.flowLog), ['DECANTI_SHARE_INBOX PASS name=share-file'])
+
+  const kept = shoot({ ...SHARE, FAKE_KEEPS_COPY: '1' })
+  assert.equal(kept.status, 1)
+  assert.deepEqual(kept.flows, [`DECANTI_FLOW FAIL name=share-file size=default device=${SE}`])
+  assert.match(kept.flowLog, /DECANTI_SHARE_INBOX FAIL name=share-file: tmp\/com\.northline\.decanti-Inbox\/shared-csv\.csv/)
+
+  // An empty Inbox alone is no pass: each file has to have reached the import.
+  const never = shoot({ ...SHARE, FAKE_MISSING: 'shared-tsv:sheet-2' })
+  assert.equal(never.status, 1)
+  assert.match(never.output, /never logged a PASS for: shared-tsv:sheet-2\./)
+})
+
+test('a failed share flow still records what the app does with each file, and stays failed', () => {
+  const out = shoot({ ...SHARE, FAKE_FLOW_FAILS: 'share-file' })
+  assert.equal(out.status, 1)
+  assert.deepEqual(out.flows, [`DECANTI_FLOW FAIL name=share-file size=default device=${SE}`])
+  assert.ok(out.calls.some((call) => /^openurl U-27\.2 file:\/\/.*File%20Provider%20Storage\/shared-csv\.csv$/.test(call)), out.calls.join('\n'))
+  assert.match(out.flowLog, /DECANTI_SHARE_OPENURL FAIL name=share-file type=csv: the import didn't open/)
+  assert.deepEqual(shareLines(out.flowLog).filter((line) => line.includes('STANDIN')), FOUR.map((type) => `DECANTI_SHARE_STANDIN PASS name=share-file type=${type}`))
+
+  const keeps = shoot({ ...SHARE, FAKE_FLOW_FAILS: 'share-file', FAKE_STANDIN_KEEPS: '1' })
+  assert.deepEqual(shareLines(keeps.flowLog).filter((line) => line.includes('STANDIN')), FOUR.map((type) => `DECANTI_SHARE_STANDIN FAIL name=share-file type=${type}`))
+})
+
+test('a share flow fails, unrun, on a simulator whose Files folder is not found', () => {
+  const out = shoot({ ...SHARE, FAKE_NO_GROUPS: '1', SIM_DEVICES_DIR: '/nowhere' })
+  assert.equal(out.status, 1)
+  assert.match(out.output, /the Files app's folder wasn't found on this simulator/)
+  assert.ok(!out.calls.some((call) => call.startsWith('maestro')))
+})
+
+// The flow can't be replayed here (it is all Files and the share sheet), so its shape is held: Decanti is looked
+// for along the row and behind "More", and a .csv has to turn up in both by those steps before an absence counts.
+test('share-not-offered looks everywhere share-one.yaml would, with a .csv as its control', () => {
+  const read = (path: string) => readFileSync(join(ROOT, `mobile/${path}.yaml`), 'utf8')
+  const look = read('flow-parts/look-for-decanti')
+  assert.match(look, /while:\n +notVisible: "More"\n +commands:\n +- swipe:[\s\S]*direction: LEFT/)
+  assert.match(look, /\n- tapOn: "More"\n[\s\S]*visible: "Apps\|Suggestions"[\s\S]*direction: UP[\s\S]*output\.inMore = true/)
+  assert.equal(look.match(/output\.inRow = true/g)?.length, 2)
+  const flow = read('flows/share-not-offered')
+  const steps = [...flow.matchAll(/FILE: (\S+)\n- assertTrue: (.*)/g)].map(([, file, held]) => [file, held])
+  assert.deepEqual(steps, [['shared-csv', '${output.inRow && output.inMore}'], ...['txt', 'pdf', 'photo'].map((type) => [`shared-${type}`, '${!output.inRow && !output.inMore}'])])
+})
+
 test('native_checks.py reports no evidence for a flow with no clean PASS', () => {
   const py = `
 import contextlib, io, sys, tempfile
@@ -615,17 +682,19 @@ test('a flow that passes in a restarted app fails', () => {
   assert.deepEqual(out.flows, [`DECANTI_FLOW FAIL name=guest-save size=default device=${SE}`])
   assert.ok(out.logs.includes(`${SE}-flow-guest-save-crash.log`), out.logs.join(' '))
   // The check rests on this: Maestro only brings the running app forward.
-  const allowed: Record<string, number> = { 'app-icon': 4, 'save-no-answer': 1, 'expired-guest': 2, 'relaunch-unreachable': 1, 'offline-welcome': 1 }
+  const allowed: Record<string, number> = { 'app-icon': 4, 'save-no-answer': 1, 'expired-guest': 2, 'relaunch-unreachable': 1, 'offline-welcome': 1, 'share-file-closed': 4 }
   for (const flow of FLOWS) {
     const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
     // Only a flow that says so restarts the app, and as often as it says.
     const restarts = Number(body.match(/^# relaunches: (\d+)$/m)?.[1] ?? 0)
     assert.equal(restarts, allowed[flow] ?? 0, flow)
-    assert.equal(body.match(/stopApp: true/g)?.length ?? 0, restarts, flow)
+    // One closes the app and lets the file it is handed open it; the parts it runs only start the Files app.
+    const reopened = body.match(/stopApp: true/g)?.length ?? 0
+    assert.equal(reopened + (body.match(/^- stopApp: com\.northline\.decanti$/gm)?.length ?? 0), restarts, flow)
     // One leaves the app for the home screen and comes back: forward again, which is no restart.
     const left = body.match(/^- pressKey: Home$/gm)?.length ?? 0
     assert.equal(left, flow === 'unsent-comes-back' ? 1 : 0, flow)
-    assert.equal(body.match(/launchApp/g)?.length, 1 + restarts + left, flow)
+    assert.equal(body.match(/launchApp/g)?.length, 1 + reopened + left, flow)
     assert.equal(body.match(/stopApp: false/g)?.length, 1 + left, flow)
     assert.ok(!/- (killApp|clearState|openLink)/.test(body), flow)
     // Closed while it saves, with the server put right before it opens again.
@@ -752,7 +821,7 @@ print(run('flows.log', flow, flows={('tab-bar', 'large')})[0], wrong[0], 'simd=t
 })
 
 test('the scrolling flows rely on neither one blind swipe nor a name off screen', () => {
-  const app = ['src/App.tsx', 'src/components/RankingPreferenceModal.tsx'].map((file) => readFileSync(join(ROOT, file), 'utf8')).join('\n')
+  const app = ['src/App.tsx', 'src/components/RankingPreferenceModal.tsx', 'src/components/WineForm.tsx'].map((file) => readFileSync(join(ROOT, file), 'utf8')).join('\n')
   for (const flow of FLOWS) {
     const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
     assert.ok(!/centerElement/.test(body), flow)
@@ -763,6 +832,16 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
     // Maestro takes the match nearest to the anchor. A menu card behind the form has this button too, and can be nearer (run 1 of #648).
     assert.ok(!/text: "Add to cellar"\n +below: "Fortified"/.test(body), `${flow}: may tap a card behind the form`)
   }
+  // A row of the new wine's form is tapped only once something further down has cleared the save button: Maestro's
+  // `above` reads top edges, so a row's own name passes while the row is still under the button.
+  const firstWine = readFileSync(join(ROOT, 'mobile/flows/first-wine-keyboard.yaml'), 'utf8')
+  for (const [row, further] of [['Write a note', 'More details.*'], ['Where you drank it.*', 'Tried on.*'], ['City, restaurant, or winery', 'Tried on.*']]) {
+    const before = firstWine.slice(0, firstWine.indexOf(`- tapOn: "${row}"\n`))
+    assert.equal([...before.matchAll(/text: "(.*)"\n +above: "Add to cellar"/g)].at(-1)?.[1], further, row)
+  }
+  // Delete starts behind the wine sheet's pinned buttons too: tapped only once the message has gone and the sheet is swiped.
+  const expired = readFileSync(join(ROOT, 'mobile/flows/expired-guest.yaml'), 'utf8')
+  assert.match(expired.slice(0, expired.indexOf('- tapOn: "Delete Simulator Red"\n')), /notVisible: "Saved on this phone\.\*"[\s\S]*- swipe:\n +start: "50%,60%"\n +end: "50%,40%"/)
   // A menu wine's buttons show once it is open (#1017): each flow that taps one opens that wine by its name, in the order of the list.
   const sample = readFileSync(join(ROOT, 'src/screenshot/sampleScreens.ts'), 'utf8')
   for (const [flow, wines] of Object.entries({ 'menu-prices': 4, 'menu-cards': 5, 'menu-reminder': 2, 'menu-taste': 1, 'menu-no-type': 1 })) {
@@ -945,6 +1024,14 @@ for (const [flow, { modes, needs, calm }] of Object.entries(STAYS_OPEN)) {
     }
   })
 }
+
+test('offline-welcome knows each step of the guide by the name of its card, never by "1 of 6", which iOS lists as three texts', () => {
+  const body = readFileSync(join(ROOT, 'mobile/flows/offline-welcome.yaml'), 'utf8')
+  assert.deepEqual([...body.matchAll(/^ {4}visible: "(.*), \.\*dialog"$/gm)].map(([, name]) => name), USER_GUIDE_STEPS.map(({ title }) => title))
+  // Nor by what lies behind the open guide, which iOS leaves out of its list.
+  assert.doesNotMatch(body.slice(body.indexOf('App tour.*')), /isible: "You.re offline/)
+  for (const flow of FLOWS) assert.ok(!/^[^#]*isible: "\d+ of \d+"/m.test(readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')), flow)
+})
 
 test('the flows in which the server hangs or drops requests switch it themselves, and what they do is what its verdict asks for', () => {
   const flows = ['expired-guest', 'relaunch-unreachable', 'save-no-answer']

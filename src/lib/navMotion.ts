@@ -188,6 +188,9 @@ export function startPageDrag(el: HTMLElement | null): PageDrag | null {
   }
 }
 
+/** Counts the growths, so one cut short by the next doesn't end that one's motion. */
+let growths = 0
+
 /**
  * Open something from the element that was tapped, with View Transitions
  * (iOS 18+): the element and the opened view share `name`, so the browser
@@ -199,6 +202,7 @@ export function startGrowTransition(from: HTMLElement | null, name: string, upda
   const doc = typeof document === 'undefined' ? null : (document as ViewTransitionDocument)
   if (!from || !doc?.startViewTransition || reducedMotion()) return false
   const root = doc.documentElement
+  const growth = ++growths
   root.classList.add('vt-grow')
   from.style.setProperty('view-transition-name', name)
   try {
@@ -206,7 +210,9 @@ export function startGrowTransition(from: HTMLElement | null, name: string, upda
       from.style.removeProperty('view-transition-name')
       update()
     })
-    transition.finished.finally(() => root.classList.remove('vt-grow'))
+    transition.finished.finally(() => {
+      if (growth === growths) root.classList.remove('vt-grow')
+    })
   } catch {
     from.style.removeProperty('view-transition-name')
     root.classList.remove('vt-grow')

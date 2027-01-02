@@ -1,7 +1,9 @@
 /**
  * Supabase's email sign-up and guest save for the stand-in server, with "Confirm email" on or off (#931).
  * Written from the server's own code (supabase/auth, internal/api: signup, user, resend, verify, token), so a
- * check can show what the app does with its answers. It proves nothing about the live project: no email is sent.
+ * check can show what the app does with its answers. A first confirmation drops the earlier password, as
+ * supabase/migrations/20270115_new_email_drops_earlier_password.sql does (#1049). It proves nothing about
+ * the live project: no email is sent.
  *
  *   const mail = confirmEmail({ user: createBackend({ account: 'guest' }).session().user })
  *   await openApp({ account: 'guest', routes: mail.routes })
@@ -11,6 +13,7 @@
 import { NOW, USER_ID } from './backend.mjs'
 
 const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
+const OWN_CODE = 'POST rpc/is_my_email_code'
 const reply = (body, status = 200) => ({ status, body })
 const refuse = (status, code, message) => reply({ code, message }, status)
 
@@ -38,6 +41,11 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
     minute: () => void (time += 61_000),
     wait: (seconds) => void (time += seconds * 1000),
     code: (email) => mail.sent.filter((one) => one.to === email).at(-1)?.code,
+    /** Adds an account of its own, with a code that belongs to it. */
+    otherAccount: (id, email, password) => {
+      add(id, { user: { id, is_anonymous: true } })
+      return doing['PUT user']({ headers: { authorization: `Bearer ${session(people.get(id)).access_token}` }, body: { email, password } })
+    },
     /** The person with this address or id. */
     find: (who) => [...people.values()].find((one) => one.user.id === who || (one.user.email && one.user.email === who)),
   }
@@ -103,8 +111,8 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
       const flow = { email: 'signup', email_change: 'guest_save', recovery: 'recovery' }[body.type]
       const person = [...people.values()].find(({ code }) => code && code.flow === flow && code.to === body.email.toLowerCase() && code.digits === body.token)
       if (!person) return refuse(403, 'otp_expired', 'Token has expired or is invalid')
-      // As the server does.
-      if (flow === 'recovery' && !person.confirmed) person.password = null
+      // As the server does for a reset code, and our migration 20270115 for a sign-up code. A guest's own stays.
+      if (flow !== 'guest_save' && !person.confirmed) person.password = null
       confirm(person, person.code.to)
       return reply(session(person, 'otp'))
     },
@@ -128,6 +136,13 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
       const person = mail.find(body.email.toLowerCase())
       if (!person || person.password !== body.password) return refuse(400, 'invalid_credentials', 'Invalid login credentials')
       return person.confirmed ? reply(session(person, 'password')) : refuse(400, 'email_not_confirmed', 'Email not confirmed')
+    },
+    // Ours, not Supabase's (20270119_own_email_code.sql): only a guest's own newest code, and five tries for each.
+    [OWN_CODE]: (request) => {
+      const code = whose(request)?.code
+      if (code?.flow !== 'guest_save') return reply(false)
+      code.tries = (code.tries ?? 0) + 1
+      return reply(code.tries <= 5 && code.digits === request.body.code)
     },
     'GET user': (request) => (whose(request) ? reply(structuredClone(whose(request).user)) : undefined),
     'PUT user': (request) => {
@@ -157,7 +172,7 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
 
   /** Answers one auth request, or undefined for one it doesn't know. */
   mail.handle = (request) => {
-    const what = `${request.method} ${new URL(request.url).pathname.replace('/auth/v1/', '')}`
+    const what = `${request.method} ${new URL(request.url).pathname.replace(/^\/(auth|rest)\/v1\//, '')}`
     if (!doing[what]) return undefined
     mail.asked.push({ what, body: request.body })
     const next = mail.next[what]
@@ -166,6 +181,6 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
     const answer = doing[what](request)
     return next === 'lost' ? null : answer
   }
-  mail.routes = Object.fromEntries(Object.keys(doing).map((what) => [what.replace(' ', ' /auth/v1/'), mail.handle]))
+  mail.routes = Object.fromEntries(Object.keys(doing).map((what) => [what.replace(' ', what === OWN_CODE ? ' /rest/v1/' : ' /auth/v1/'), mail.handle]))
   return mail
 }

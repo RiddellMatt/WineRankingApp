@@ -1,4 +1,6 @@
+import { isNativeApp } from '../lib/platform'
 import { readStartScreen, logEvidence } from '../lib/screenshotEvidence'
+import { findCopies, onSharedFile, receiveSharedFile, waitingSharedFile } from '../lib/sharedFile'
 import { hasCompletedRankingPreferenceSetup, saveLocalRankingPreference } from '../lib/ranking'
 import { testServer } from '../lib/testServer'
 import { loadWines, SAMPLE_WINES, saveWines } from '../storage'
@@ -45,7 +47,65 @@ async function reopened(mayBeNobody: boolean): Promise<void> {
     : `DECANTI_DATA FAIL check=reopened:${launch}: nobody is signed in on this phone`)
 }
 
+/** The types of the test files handed over to this install, so a second delivery shows in a later launch too. */
+const HANDED_KEY = 'decanti.stand-in-shared'
+/** By then the app has read a copy and deleted it, and no flow has closed the app yet. */
+const COPY_GONE_MS = 1500
+
+/** The copies still in the Inbox, looked at before a later launch could clear them away. */
+async function inboxCheck(type: string): Promise<void> {
+  const { App } = await import('@capacitor/app')
+  const { length } = await findCopies((await App.getInfo()).id)
+  void logEvidence(`DECANTI_DATA ${length ? 'FAIL' : 'PASS'} check=shared-${type}:inbox-empty${length ? `: ${length} still there` : ''}`)
+}
+
+/**
+ * Each file another app hands over (#940): a second delivery of one fails the run,
+ * and so does a copy left behind. Only a test file's type is ever logged, no name.
+ */
+function watchSharedFiles(): void {
+  let last = 0
+  const look = () => {
+    const shared = waitingSharedFile()
+    if (!shared || shared.id === last) return
+    last = shared.id
+    if (!('file' in shared)) return void logEvidence('DECANTI_DATA FAIL check=shared:unopened: a file was handed over that could not be read')
+    const type = /^shared-([a-z]+)/.exec(shared.file.name)?.[1]
+    if (!type) return
+    const handed = (localStorage.getItem(HANDED_KEY) ?? '').split(' ')
+    const again = handed.includes(type)
+    localStorage.setItem(HANDED_KEY, [...handed, type].join(' ').trim())
+    void logEvidence(again ? `DECANTI_DATA FAIL check=shared-${type}:delivered-again: handed over twice` : `DECANTI_DATA PASS check=shared-${type}:delivered`)
+    window.setTimeout(() => void inboxCheck(type).catch((err) => console.warn('screenshot evidence: could not look in the Inbox', err)), COPY_GONE_MS)
+  }
+  onSharedFile(look)
+  // The file that opened the app may be here already: nothing takes it before the app is drawn.
+  look()
+}
+
+/** scripts/sim-share.sh writes it when no app could hand Decanti a file (#940). */
+const SHARE_FILE = 'screenshot-share.txt'
+
+/**
+ * Stands in for iOS handing over a file: takes the address of a copy already in
+ * the app's Inbox. It skips iOS and Capacitor's own part, so it never shows that
+ * sharing works: only what the app does with a file it was given.
+ */
+async function standInShare(): Promise<void> {
+  if (!isNativeApp()) return
+  const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
+  const file = { path: SHARE_FILE, directory: Directory.Documents }
+  const data = await Filesystem.readFile({ ...file, encoding: Encoding.UTF8 }).then((read) => read.data, () => null)
+  if (typeof data !== 'string') return
+  await Filesystem.deleteFile(file)
+  // Each file it hands over is its first delivery, whatever a failed flow did before.
+  localStorage.removeItem(HANDED_KEY)
+  void receiveSharedFile(data.trim())
+}
+
 export async function prepareStart(): Promise<void> {
+  watchSharedFiles()
+  await standInShare().catch((err) => console.warn('screenshot start: no stand-in share', err))
   const server = testServer()
   const start = await readStartScreen()
   const offline = start === 'welcome-offline'

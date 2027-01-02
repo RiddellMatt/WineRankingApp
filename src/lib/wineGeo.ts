@@ -1,89 +1,8 @@
 import { containsPhrase } from '../textMatch'
 import type { Wine, WineType } from '../types'
+import { countryOfRegion } from './wineCountries'
 
-/** Wine region keywords → country (longest match wins). */
-const REGION_COUNTRY: readonly (readonly [string, string])[] = [
-  ['napa valley', 'United States'],
-  ['willamette valley', 'United States'],
-  ['columbia valley', 'United States'],
-  ['paso robles', 'United States'],
-  ['russian river', 'United States'],
-  ['santa barbara', 'United States'],
-  ['finger lakes', 'United States'],
-  ['sonoma', 'United States'],
-  ['mendocino', 'United States'],
-  ['swartland', 'South Africa'],
-  ['stellenbosch', 'South Africa'],
-  ['saint-émilion', 'France'],
-  ['saint-emilion', 'France'],
-  ['ribera del duero', 'Spain'],
-  ['rías baixas', 'Spain'],
-  ['rias baixas', 'Spain'],
-  ['central otago', 'New Zealand'],
-  ['hawkes bay', 'New Zealand'],
-  ['hunter valley', 'Australia'],
-  ['mclaren vale', 'Australia'],
-  ['yarra valley', 'Australia'],
-  ['margaret river', 'Australia'],
-  ['rioja', 'Spain'],
-  ['priorat', 'Spain'],
-  ['penedès', 'Spain'],
-  ['penedes', 'Spain'],
-  ['carinena', 'Spain'],
-  ['cariñena', 'Spain'],
-  ['jerez', 'Spain'],
-  ['valencia', 'Spain'],
-  ['bordeaux', 'France'],
-  ['burgundy', 'France'],
-  ['bourgogne', 'France'],
-  ['champagne', 'France'],
-  ['beaujolais', 'France'],
-  ['chablis', 'France'],
-  ['sancerre', 'France'],
-  ['pauillac', 'France'],
-  ['margaux', 'France'],
-  ['médoc', 'France'],
-  ['medoc', 'France'],
-  ['loire', 'France'],
-  ['rhône', 'France'],
-  ['rhone', 'France'],
-  ['alsace', 'France'],
-  ['provence', 'France'],
-  ['languedoc', 'France'],
-  ['barolo', 'Italy'],
-  ['brunello', 'Italy'],
-  ['chianti', 'Italy'],
-  ['valpolicella', 'Italy'],
-  ['tuscany', 'Italy'],
-  ['toscana', 'Italy'],
-  ['piedmont', 'Italy'],
-  ['piemonte', 'Italy'],
-  ['veneto', 'Italy'],
-  ['sicily', 'Italy'],
-  ['sicilia', 'Italy'],
-  ['abruzzo', 'Italy'],
-  ['puglia', 'Italy'],
-  ['campania', 'Italy'],
-  ['friuli', 'Italy'],
-  ['mosel', 'Germany'],
-  ['rheingau', 'Germany'],
-  ['pfalz', 'Germany'],
-  ['nahe', 'Germany'],
-  ['marlborough', 'New Zealand'],
-  ['barossa', 'Australia'],
-  ['douro', 'Portugal'],
-  ['alentejo', 'Portugal'],
-  ['vinho verde', 'Portugal'],
-  ['portugal', 'Portugal'],
-  ['mendoza', 'Argentina'],
-  ['maipo', 'Chile'],
-  ['colchagua', 'Chile'],
-  ['casablanca', 'Chile'],
-  ['okanagan', 'Canada'],
-  ['tokaj', 'Hungary'],
-  ['cotes du marmandais', 'France'],
-]
-
+/** For where a wine was drunk. Where it was made is in `wineCountries.ts`. */
 const COUNTRY_ALIASES: readonly (readonly [string, string])[] = [
   ['united states', 'United States'],
   ['usa', 'United States'],
@@ -216,28 +135,15 @@ const US_STATE_ABBREV: Record<string, string> = {
   dc: 'District of Columbia',
 }
 
-const SORTED_REGION_COUNTRY = [...REGION_COUNTRY].sort((a, b) => b[0].length - a[0].length)
-
 function titleCase(s: string): string {
   return s
     .toLowerCase()
     .replace(/(^|[\s\-'’/])\p{L}/gu, (c) => c.toUpperCase())
 }
 
-/** Infer origin country from wine region text. */
+/** The country a wine comes from, by its region. Null when the region doesn't settle it. */
 export function wineOriginCountry(wine: Pick<Wine, 'region'>): string | null {
-  const text = wine.region.trim().toLowerCase()
-  if (!text) return null
-
-  for (const [alias, country] of COUNTRY_ALIASES) {
-    if (containsPhrase(text, alias)) return country
-  }
-
-  for (const [region, country] of SORTED_REGION_COUNTRY) {
-    if (containsPhrase(text, region)) return country
-  }
-
-  return null
+  return countryOfRegion(wine.region)
 }
 
 /** Combo label for origin stats, e.g. "Spain · White". */

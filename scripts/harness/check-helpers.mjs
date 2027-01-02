@@ -932,6 +932,34 @@ export async function scanMenuPhoto(page, mode, lines = WINE_LIST) {
   await page.locator(`.menu-scan input[data-scan=${mode}-photos]`).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
 }
 
+/** Opens the Add tab, whichever bar the page has. */
+export const openAdd = (page) => page.locator('.tabs-dock button, [aria-label="Tab bar"] button').filter({ hasText: 'Add' }).first().evaluate((each) => each.click())
+/** A failed label scan, in the wine form. */
+export const formCard = (page) => page.locator('.scan-box .scan-failed-card')
+/** Opens the wine form and scans a label in it. */
+export async function scanLabelPhoto(page) {
+  await openAdd(page)
+  await page.getByRole('button', { name: 'Type it in' }).click()
+  await page.locator('.scan-box').waitFor()
+  const photo = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 400, height: 500 })
+    canvas.getContext('2d').fillRect(0, 0, 400, 500)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  await page.locator('.scan-box input[type=file]').setInputFiles({ name: 'label.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
+}
+/** As it opens, without a scroll: nothing cut off, and its first button wholly above the pinned "Add to cellar". At the usual text size, all of them. */
+export async function inReach(page, look, where) {
+  await later(900)
+  assert.deepEqual(await cardFaults(formCard(page)), [], where)
+  const form = await page.locator('.wine-form-body').boundingBox()
+  const all = await formCard(page).getByRole('button').all()
+  for (const each of look.textScale > 100 ? all.slice(0, 1) : all) {
+    const box = await each.boundingBox()
+    assert.ok(box.y >= form.y && box.y + box.height <= form.y + form.height, `${where}: ${await each.innerText()} is at ${box.y}-${box.y + box.height}, the form shows ${form.y}-${form.y + form.height}`)
+  }
+}
+
 /**
  * A server that counts scans and gives them back as `return_scan` does (#957).
  * `used`: scans counted before. `cap`: give-backs left. `answer(n)` is what the

@@ -1,0 +1,62 @@
+# Looks for Decanti everywhere share-one.yaml could find it in the share menu of the file FILE: along the app
+# row to its end, and behind "More". Says where it was in output.inRow and output.inMore; asserts neither,
+# so the flow can hold a file that should offer it to the same steps (#940).
+appId: com.apple.DocumentsApp
+---
+- runFlow:
+    file: files-share-menu.yaml
+- evalScript: ${output.inRow = false}
+- evalScript: ${output.inMore = false}
+# The sheet has to be up before Decanti's absence means anything.
+- extendedWaitUntil:
+    visible: "Copy|Save to Files|Reminders|Options.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "(Copy to )?Decanti"
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      visible: "(Copy to )?Decanti"
+    commands:
+      - evalScript: ${output.inRow = true}
+- takeScreenshot: ${FILE}
+# "More" is the end of the app row.
+- repeat:
+    times: 6
+    while:
+      notVisible: "More"
+    commands:
+      - swipe:
+          from:
+            text: "AirDrop|Messages|Mail|Reminders|Freeform|Journal|News|Books|Notes"
+          direction: LEFT
+          optional: true
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible: "(Copy to )?Decanti"
+          commands:
+            - evalScript: ${output.inRow = true}
+- tapOn: "More"
+# Its list has to be open, or not finding Decanti in it says nothing.
+- extendedWaitUntil:
+    visible: "Apps|Suggestions"
+    timeout: 10000
+- runFlow:
+    when:
+      visible: "(Copy to )?Decanti"
+    commands:
+      - evalScript: ${output.inMore = true}
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          direction: UP
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible: "(Copy to )?Decanti"
+          commands:
+            - evalScript: ${output.inMore = true}
+- takeScreenshot: ${FILE}-more
