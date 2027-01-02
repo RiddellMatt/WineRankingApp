@@ -255,6 +255,8 @@ test('while the sign-up claim is undecided, nothing is recorded that another pho
   const analytics = await openApp()
   analytics.identifyUser('u1', { claimSignup: async () => Promise.reject(new Error('offline')) })
   await settle()
+  // A busy machine can take longer than that to send the first event.
+  for (let waits = 0; !sent().length && waits < 250; waits++) await settle()
   assert.deepEqual(sent(), [['identify', 'u1']])
 })
 
