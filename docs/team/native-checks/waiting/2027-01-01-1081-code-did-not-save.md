@@ -1,0 +1,1 @@
+- [ ] iOS · #1081 · the "That code didn't save your account" screen on an iPhone SE, in screenshot mode or with a stand-in server (it can't be reached by hand): the number pad closes, the message and "Use a different email" show above the home bar, and the button opens the keyboard on an empty Email field · if wrong: the keyboard covers the only way forward · added 2027-01-01

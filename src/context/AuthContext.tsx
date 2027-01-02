@@ -29,6 +29,7 @@ import {
   reopenSavedAccount,
   savedAccountWontRenew,
   tokenHolds,
+  verifyCodeOfGuest,
   wasSignedOut,
   whenAccountAnswers,
   whoDied,
@@ -46,6 +47,7 @@ import {
 import { askConfirm, dismissToast, LONG_TOAST_MS, showError, showToast } from '../lib/feedback'
 import {
   addressKey,
+  CODE_SAVED_NOTHING,
   CODE_WAIT_SECONDS,
   loadEmailCode,
   loadPasswordNotes,
@@ -863,9 +865,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * A guest's code was refused, but an earlier try got no answer: it may have been
    * taken then, and each code works once. Looks whether the account is saved.
    */
-  async function guestCodeWasTaken(): Promise<boolean> {
+  async function guestCodeWasTaken(userId: string): Promise<boolean> {
     const { data } = await getSupabase().auth.refreshSession()
-    return Boolean(data.user && !data.user.is_anonymous)
+    return Boolean(data.user?.id === userId && !data.user.is_anonymous)
   }
 
   /** The first code may have been used up without its answer getting here: "Forgot password?"'s email has one that works either way. */
@@ -916,12 +918,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function verifyGuestCode(email: string, code: string): Promise<WayInResult> {
-    const { data, error } = await getSupabase().auth.verifyOtp({ email, token: code, type: 'email_change' })
-    if (error || !data.session) {
+    const userId = now.current.user?.id
+    if (!userId) return { status: 'error', message: GUEST_FAILED }
+    const isOpen = (id: string | undefined) => id === userId && now.current.user?.id === userId
+    let answer: Awaited<ReturnType<typeof verifyCodeOfGuest>>
+    try {
+      answer = await verifyCodeOfGuest(email, code, isOpen)
+    } catch (err) {
+      // Accepted, but this phone couldn't store the session: the same code again finds the account saved.
+      console.error('Keeping the saved account failed:', err)
+      noteTried({ email, unanswered: code })
+      return { status: 'error', message: GUEST_FAILED }
+    }
+    const { session: opened, error, otherAccount } = answer
+    if (otherAccount) {
+      // They left while it was being checked.
+      if (!isOpen(userId)) return { status: 'error', message: GUEST_FAILED }
+      // The address belongs to an account now: nothing here leads back to it, and the password typed for it goes.
+      keepCode({ flow: 'guest_save', email, sentAt: 0, userId, closed: true, mistyped: true })
+      triedCode.current = null
+      lastCode.current = null
+      typed.current = null
+      return { status: 'error', message: CODE_SAVED_NOTHING }
+    }
+    if (error || !opened) {
       const message = friendlyEmailCodeError(error)
       const wrong = message === RESET_CODE_FAILED
       if (!wrong) noteTried({ email, unanswered: code })
-      if (!wrong || tried(email)?.unanswered !== code || !(await guestCodeWasTaken())) return { status: 'error', message }
+      if (!wrong || tried(email)?.unanswered !== code || !(await guestCodeWasTaken(userId))) return { status: 'error', message }
     }
     triedCode.current = null
     lastCode.current = null

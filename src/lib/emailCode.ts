@@ -29,6 +29,9 @@ export interface EmailCode {
   noCode?: true
 }
 
+/** A code was accepted, but not for the guest on this phone (#1081). Its address is taken now, so another code can't help. */
+export const CODE_SAVED_NOTHING = "That code didn't save your account. Your wines are still here. Use a different email to save them."
+
 /** Supabase sends one code a minute. */
 export const CODE_WAIT_SECONDS = 60
 

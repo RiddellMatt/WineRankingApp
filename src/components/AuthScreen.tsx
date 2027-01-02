@@ -1,4 +1,5 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, type FormEvent, type MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useAuth } from '../context/AuthContext'
 import { APP_NAME, APP_TAGLINE } from '../brand'
 import { authFieldErrors, emailFormVisible, usePhoneAuthLayout, type AuthField } from '../lib/authEntry'
@@ -7,9 +8,9 @@ import { LegalDocLink } from './LegalDocLink'
 import { useAppTheme } from '../lib/useAppTheme'
 import { OAUTH_CANCEL_EVENT, OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
 import { APPLE_SIGN_IN_CANCELLED, hasNativeAppleSignIn } from '../lib/appleSignIn'
-import { focusNextTextField, isTextField } from '../lib/keyboardInset'
+import { dismissKeyboard, focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
-import { CODE_WAIT_SECONDS, secondsToWait, type EmailCodeFlow } from '../lib/emailCode'
+import { CODE_SAVED_NOTHING, CODE_WAIT_SECONDS, secondsToWait, type EmailCodeFlow } from '../lib/emailCode'
 import { COULD_NOT_REACH, EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED, RESET_CODE_FAILED } from '../lib/supabaseConfig'
 import { fitNotice } from '../lib/noticeRoom'
 import { holdOfflineRoom } from '../lib/offlineRoom'
@@ -163,6 +164,13 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const confirmingEmail = mode === 'confirm'
   const enteringCode = mode === 'code' || confirmingEmail
   const alone = mode === 'forgot' || enteringCode
+  // No code can save this account now: only another address can (#1081).
+  const savedNothing = confirmingEmail && error === CODE_SAVED_NOTHING
+  const startOverRef = useRef<HTMLButtonElement>(null)
+  // The boxes that had the focus are gone.
+  useLayoutEffect(() => {
+    if (savedNothing) startOverRef.current?.focus({ preventScroll: true })
+  }, [savedNothing])
 
   // Supabase sends one code a minute.
   const counting = resendWait > 0
@@ -319,7 +327,16 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   /** "Use a different email", on either code screen. What was typed is still in the form. */
   function changeEmail() {
     if (confirmingEmail) setEmailCodeOpen(false)
-    switchMode(confirmingEmail ? confirming.from : 'forgot')
+    // The address is taken and the app dropped its password: start the two empty.
+    const startOver = savedNothing
+    // Drawn within the tap, so the phone lets the Email field open the keyboard.
+    flushSync(() => {
+      switchMode(confirmingEmail ? confirming.from : 'forgot')
+      if (!startOver) return
+      setEmail('')
+      setPassword('')
+    })
+    if (startOver) screenRef.current?.querySelector<HTMLInputElement>('[name="email"]')?.focus()
   }
 
   /** Shows why a request didn't go through. True when it did. */
@@ -356,10 +373,12 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
     if (!wentThrough(result)) {
       // A new address keeps its digits when only the connection or the server failed.
-      const wrong = result.status === 'error' && (!confirmingEmail || result.message === RESET_CODE_FAILED)
+      const wrong = result.status === 'error' && (!confirmingEmail || result.message === RESET_CODE_FAILED || result.message === CODE_SAVED_NOTHING)
       setCodeStatus(wrong ? 'wrong' : 'idle')
       if (wrong) setCodeAttempt((n) => n + 1)
       if (wrong && confirmingEmail) setCode('')
+      // While the boxes are still there: taken away with the focus, some phones leave the keyboard up.
+      if (result.status === 'error' && result.message === CODE_SAVED_NOTHING) dismissKeyboard()
     }
     // On success the new-password screen or the cellar takes over.
   }
@@ -713,21 +732,23 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
           {showEmail && enteringCode ? (
             <>
-              <div className="auth-reset-intro">
-                <h2>Enter the code</h2>
-                {confirmingEmail && !confirming.sent ? (
-                  <p>{EMAIL_NOT_CONFIRMED}</p>
-                ) : (
-                  <p>
-                    We emailed a {RESET_CODE_LENGTH}-digit code to <span className="auth-reset-email">{email.trim()}</span>.{' '}
-                    {confirmingEmail ? 'It can take a minute; check spam too.' : 'Tapping the link in the email works too.'}
-                  </p>
-                )}
-                {/* Always there for a new account, so it doesn't say whether this address has one. Above the boxes: the keyboard is up. */}
-                {confirmingEmail && confirming.flow === 'signup' && confirming.from === 'signup' && (
-                  <p>Already have an account with this email? No code is sent: sign in, or use Apple or Google.</p>
-                )}
-              </div>
+              {!savedNothing && (
+                <div className="auth-reset-intro">
+                  <h2>Enter the code</h2>
+                  {confirmingEmail && !confirming.sent ? (
+                    <p>{EMAIL_NOT_CONFIRMED}</p>
+                  ) : (
+                    <p>
+                      We emailed a {RESET_CODE_LENGTH}-digit code to <span className="auth-reset-email">{email.trim()}</span>.{' '}
+                      {confirmingEmail ? 'It can take a minute; check spam too.' : 'Tapping the link in the email works too.'}
+                    </p>
+                  )}
+                  {/* Always there for a new account, so it doesn't say whether this address has one. Above the boxes: the keyboard is up. */}
+                  {confirmingEmail && confirming.flow === 'signup' && confirming.from === 'signup' && (
+                    <p>Already have an account with this email? No code is sent: sign in, or use Apple or Google.</p>
+                  )}
+                </div>
+              )}
               <form
                 className="auth-form auth-code-form"
                 noValidate
@@ -736,20 +757,22 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                   void handleVerifyCode(code)
                 }}
               >
-                <ResetCodeField
-                  value={code}
-                  onChange={(next) => {
-                    setCode(next)
-                    if (codeStatus === 'wrong' || confirmingEmail) {
-                      setCodeStatus('idle')
-                      setError('')
-                    }
-                  }}
-                  onComplete={(next) => void handleVerifyCode(next)}
-                  status={codeStatus}
-                  attempt={codeAttempt}
-                  describedBy={error ? 'auth-code-error' : undefined}
-                />
+                {!savedNothing && (
+                  <ResetCodeField
+                    value={code}
+                    onChange={(next) => {
+                      setCode(next)
+                      if (codeStatus === 'wrong' || confirmingEmail) {
+                        setCodeStatus('idle')
+                        setError('')
+                      }
+                    }}
+                    onComplete={(next) => void handleVerifyCode(next)}
+                    status={codeStatus}
+                    attempt={codeAttempt}
+                    describedBy={error ? 'auth-code-error' : undefined}
+                  />
+                )}
                 <div ref={codeSaidRef} className="auth-code-said">
                   <div className="auth-code-status" aria-live="polite">
                     {codeStatus === 'checking' ? (
@@ -766,26 +789,41 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                       Try again
                     </button>
                   )}
+                  {savedNothing && (
+                    <button
+                      ref={startOverRef}
+                      type="button"
+                      className="btn primary auth-submit"
+                      aria-describedby="auth-code-error"
+                      onClick={changeEmail}
+                    >
+                      Use a different email
+                    </button>
+                  )}
                 </div>
-                <button
-                  ref={stillRef}
-                  type="button"
-                  className="link-btn auth-resend auth-code-resend"
-                  disabled={resending || resendWait > 0 || codeStatus === 'checking'}
-                  onClick={() => void handleResendCode()}
-                >
-                  {resending ? 'Sending…' : resendWait > 0 ? `Send a new code (${resendWait}s)` : 'Send a new code'}
-                </button>
+                {!savedNothing && (
+                  <button
+                    ref={stillRef}
+                    type="button"
+                    className="link-btn auth-resend auth-code-resend"
+                    disabled={resending || resendWait > 0 || codeStatus === 'checking'}
+                    onClick={() => void handleResendCode()}
+                  >
+                    {resending ? 'Sending…' : resendWait > 0 ? `Send a new code (${resendWait}s)` : 'Send a new code'}
+                  </button>
+                )}
                 {noticeSlot}
               </form>
-              <button
-                type="button"
-                className="link-btn auth-toggle"
-                disabled={codeStatus === 'checking'}
-                onClick={changeEmail}
-              >
-                Use a different email
-              </button>
+              {!savedNothing && (
+                <button
+                  type="button"
+                  className="link-btn auth-toggle"
+                  disabled={codeStatus === 'checking'}
+                  onClick={changeEmail}
+                >
+                  Use a different email
+                </button>
+              )}
             </>
           ) : showEmail ? (
             <>

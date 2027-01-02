@@ -40,6 +40,11 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
     minute: () => void (time += 61_000),
     wait: (seconds) => void (time += seconds * 1000),
     code: (email) => mail.sent.filter((one) => one.to === email).at(-1)?.code,
+    /** Adds an account of its own, with a code that belongs to it. */
+    otherAccount: (id, email, password) => {
+      add(id, { user: { id, is_anonymous: true } })
+      return doing['PUT user']({ headers: { authorization: `Bearer ${session(people.get(id)).access_token}` }, body: { email, password } })
+    },
     /** The person with this address or id. */
     find: (who) => [...people.values()].find((one) => one.user.id === who || (one.user.email && one.user.email === who)),
   }
