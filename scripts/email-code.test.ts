@@ -12,6 +12,7 @@ import type { AnalyticsEvent } from '../src/lib/analytics.ts'
 import { COULD_NOT_REACH, EMAIL_NOT_CONFIRMED, GUEST_FAILED, RESET_CODE_FAILED, friendlyEmailCodeError, isSamePassword, secondsUntilNextEmail } from '../src/lib/supabaseConfig.ts'
 import { CODE_SAVED_NOTHING } from '../src/lib/emailCode.ts'
 import { cellarCacheKey, cellarOutboxKey } from '../src/lib/cellarSync.ts'
+import { SAVE_WAIT_MS } from '../src/lib/timeLimit.ts'
 import { confirmEmail } from './harness/confirmEmail.mjs'
 
 const CODE = 'decanti.email-code.v1'
@@ -277,6 +278,12 @@ test('a guest stays the same guest until the code, then the same person with a l
   app.close()
 })
 
+const CHECK = 'POST rpc/is_my_email_code'
+/** The check before a code is sent (#1136) says yes, so that what follows it is tested too (#1081). */
+const checkSaysYes = () => void (mail.next[CHECK] = { status: 200, body: true })
+/** Codes that reached Supabase Auth. */
+const sentOff = () => asked('POST verify').map((body) => body.token)
+
 /** All the phone keeps but the note about the code, which may change. */
 const phone = () => Object.fromEntries([...store].filter(([key]) => key !== CODE))
 /** A guest with wines and a change waiting to be sent, on the code screen, and a code that is not theirs. */
@@ -299,6 +306,7 @@ for (const reachable of [true, false]) test(`an accepted code only ever saves th
   const { data } = getSupabase().auth.onAuthStateChange((event, next) => void announced.push(`${event} ${next?.user.id}`))
   await later()
   announced.length = 0
+  checkSaysYes()
   assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', code), { status: 'error', message: CODE_SAVED_NOTHING })
   await later()
   data.subscription.unsubscribe()
@@ -323,6 +331,7 @@ for (const reachable of [true, false]) test(`an accepted code only ever saves th
 
 test('an accepted code that saved nobody here, its answer lost, leaves the guest as they were', async () => {
   const { app, code, before } = await guestWithOtherCode()
+  checkSaysYes()
   mail.next['POST verify'] = 'lost'
   assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', code), { status: 'error', message: COULD_NOT_REACH })
   assert.deepEqual(phone(), before)
@@ -330,6 +339,124 @@ test('an accepted code that saved nobody here, its answer lost, leaves the guest
   await later()
   assert.deepEqual([app.auth.isGuest, app.auth.user?.id, names(), asked('PUT user')], [true, GUEST.id, [], []])
   app.close()
+})
+
+for (const own of ['first', 'last']) test(`a guest's code is checked against their own request first, then saves them with the password they typed (${own === 'first' ? 1 : 2} of 2)`, async () => {
+  const app = await openGuest()
+  const other = () => assert.equal(mail.otherAccount('other', 'gus@example.com', 'secret-other').status, 200)
+  if (own === 'last') other()
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  if (own === 'first') other()
+  await later()
+  const [theirs, another] = [GUEST.id, 'other'].map((id) => mail.find(id)!.code!.digits)
+  const before = phone()
+  assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', another!), { status: 'error', message: RESET_CODE_FAILED })
+  await later()
+  assert.deepEqual([sentOff(), phone(), app.auth.isGuest, app.auth.user?.id, app.auth.emailCode?.email], [[], before, true, GUEST.id, 'gus@example.com'])
+  assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', theirs!), { status: 'ok' })
+  await later()
+  assert.deepEqual([sentOff(), app.auth.isGuest, app.auth.user?.id, app.auth.user?.email], [[theirs], false, GUEST.id, 'gus@example.com'])
+  assert.deepEqual([mail.find('gus@example.com')!.user.id, mail.find('gus@example.com')!.password], [GUEST.id, 'secret-gus'])
+  app.close()
+})
+
+test('without a clear yes the code is not sent, and the guest can try again', async () => {
+  const app = await openGuest()
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  const verify = () => app.auth.verifyEmailCode('guest_save', 'gus@example.com', mail.code('gus@example.com')!)
+  const before = phone()
+  const cases: [Mail['next'][string], string][] = [
+    [null, COULD_NOT_REACH],
+    ['lost', COULD_NOT_REACH],
+    // What PostgREST says while the migration isn't applied.
+    [{ status: 404, body: { code: 'PGRST202', details: 'Searched for the function public.is_my_email_code with parameter code, but no matches were found in the schema cache.', hint: null, message: 'Could not find the function public.is_my_email_code(code) in the schema cache' } }, GUEST_FAILED],
+    [{ status: 500, body: { code: 'XX000', message: 'internal error' } }, GUEST_FAILED],
+    [{ status: 401, body: { code: 'PGRST301', message: 'JWT expired' } }, GUEST_FAILED],
+    [{ status: 200, body: null }, GUEST_FAILED],
+    [{ status: 200, body: 'true' }, GUEST_FAILED],
+  ]
+  for (const [answer, message] of cases) {
+    mail.next[CHECK] = answer
+    assert.deepEqual(await verify(), { status: 'error', message })
+  }
+  // Never answered: given up like any other request.
+  const { setTimeout: wait } = globalThis
+  globalThis.setTimeout = ((run: () => void, ms?: number, ...rest: []) => wait(run, ms === SAVE_WAIT_MS ? 50 : ms, ...rest)) as typeof setTimeout
+  held = { path: '/rpc/is_my_email_code', until: new Promise(() => {}) }
+  try {
+    assert.deepEqual(await verify(), { status: 'error', message: COULD_NOT_REACH })
+  } finally {
+    globalThis.setTimeout = wait
+    held = null
+  }
+  await later()
+  assert.deepEqual([sentOff(), phone(), app.auth.isGuest, app.auth.emailCode?.email], [[], before, true, 'gus@example.com'])
+  // A new code starts the tries again (the stand-in counted the ones above).
+  mail.minute()
+  await app.auth.sendEmailCode('guest_save', 'gus@example.com')
+  assert.deepEqual(await verify(), { status: 'ok' })
+  app.close()
+})
+
+test('a code taken without its answer arriving still saves the account when the next check fails first', async () => {
+  const app = await openGuest()
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  const code = mail.code('gus@example.com')!
+  const verify = (digits: string) => app.auth.verifyEmailCode('guest_save', 'gus@example.com', digits)
+  mail.next['POST verify'] = 'lost'
+  assert.deepEqual(await verify(code), { status: 'error', message: COULD_NOT_REACH })
+  mail.next[CHECK] = null
+  assert.deepEqual(await verify('000000'), { status: 'error', message: COULD_NOT_REACH })
+  assert.deepEqual(await verify('000000'), { status: 'error', message: RESET_CODE_FAILED })
+  assert.deepEqual(await verify(code), { status: 'ok' })
+  await later()
+  assert.deepEqual([sentOff(), app.auth.isGuest, app.auth.user?.id], [[code], false, GUEST.id])
+  app.close()
+})
+
+test('after five tries a code is refused, and a new one works', async () => {
+  const app = await openGuest()
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  const verify = (digits: string) => app.auth.verifyEmailCode('guest_save', 'gus@example.com', digits)
+  for (const digits of [...Array(5).fill('000000'), mail.code('gus@example.com')!]) assert.deepEqual(await verify(digits), { status: 'error', message: RESET_CODE_FAILED })
+  assert.deepEqual(sentOff(), [])
+  mail.minute()
+  await app.auth.sendEmailCode('guest_save', 'gus@example.com')
+  assert.deepEqual(await verify(mail.code('gus@example.com')!), { status: 'ok' })
+  app.close()
+})
+
+test('a guest who left while the code was being checked sends nothing', async () => {
+  const app = await openGuest()
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  let answer = () => {}
+  held = { path: '/rpc/is_my_email_code', until: new Promise<void>((resolve) => (answer = resolve)) }
+  const entering = app.auth.verifyEmailCode('guest_save', 'gus@example.com', mail.code('gus@example.com')!)
+  await later()
+  await app.auth.signOut()
+  answer()
+  assert.deepEqual(await entering, { status: 'error', message: GUEST_FAILED })
+  await later()
+  assert.deepEqual([sentOff(), app.auth.user], [[], null])
+  app.close()
+})
+
+test('sign-up and reset codes, and a guest saved with the setting off, never ask for the check', async () => {
+  const app = await open()
+  await app.auth.signUp('ann@example.com', 'secret-ann')
+  assert.deepEqual(await app.auth.verifyEmailCode('signup', 'ann@example.com', mail.code('ann@example.com')!), { status: 'ok' })
+  await app.auth.signOut()
+  await app.auth.sendPasswordReset('ann@example.com')
+  assert.deepEqual(await app.auth.verifyResetCode('ann@example.com', mail.code('ann@example.com')!), { status: 'ok' })
+  assert.deepEqual([asked('POST verify').map((body) => body.type), asked(CHECK)], [['email', 'recovery'], []])
+  app.close()
+  const guest = await openGuest({ on: false })
+  // Not there, as before the migration.
+  always(CHECK, { status: 404, body: { code: 'PGRST202', message: 'Could not find the function' } })
+  assert.deepEqual(await guest.auth.saveGuestWithEmail('gus@example.com', 'secret-gus', 'Gus'), { error: null, needsConfirmation: false })
+  await later()
+  assert.deepEqual([guest.auth.isGuest, guest.auth.user?.id, asked(CHECK)], [false, GUEST.id, []])
+  guest.close()
 })
 
 test('a guest who left before the answer came is not signed in again by it', async () => {
