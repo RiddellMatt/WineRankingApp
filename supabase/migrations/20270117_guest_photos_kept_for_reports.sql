@@ -16,7 +16,7 @@
 -- earlier versions of this function. Running either again after this one (they can
 -- be run twice) brings that version back. Run this one again right after it.
 --
--- It replaces one function, public.guest_photo_cleanup, and adds one condition to
+-- It replaces one function, public.guest_photo_cleanup, and adds two conditions to
 -- it, next to the one for bans. So a move that is kept takes no place in a batch,
 -- and its record stays. No row, table, trigger or other function is changed, and
 -- nothing is deleted by applying this file.
@@ -72,11 +72,13 @@ begin
       and not exists (select 1 from auth.users u where u.id in (m.guest_id, m.account_id) and u.banned_until > now())
       -- Nor while a report concerns the move: the same test as `reported` in
       -- private.leftover_guest_kept. Change one, change both (a test compares them).
+      -- The guest's wines are a condition of their own, so that they are not looked
+      -- up again for every report.
       and not exists (
         select 1 from public.user_reports r
         where r.target_user_id in (m.guest_id, m.account_id) or r.reporter_id = m.guest_id
-          or r.wine_id in (select w.id from public.wines w where w.user_id = m.guest_id)
       )
+      and not exists (select 1 from public.wines w join public.user_reports r on r.wine_id = w.id where w.user_id = m.guest_id)
       -- No photos left: once a day is enough, to hear whether the guest is used again.
       and (m.emptied_at is null or m.checked_at < now() - interval '12 hours')
     order by m.checked_at nulls first, m.id

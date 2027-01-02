@@ -849,7 +849,7 @@ const REPORTS: [name: string, rule: [string, string], happens: () => Promise<unk
   ['is about the guest', cut('r.target_user_id in (m.guest_id, m.account_id)', 'r.target_user_id = m.account_id'), () => report(STRANGER, GUEST)],
   ['is about the account that took the wines', cut('r.target_user_id in (m.guest_id, m.account_id)', 'r.target_user_id = m.guest_id'), () => report(STRANGER, ACCOUNT)],
   ['is by the guest', cut(' or r.reporter_id = m.guest_id', ''), () => report(GUEST, STRANGER)],
-  ['names one of the guest’s wines', cut('          or r.wine_id in (select w.id from public.wines w where w.user_id = m.guest_id)\n', ''), () => report(STRANGER, GUEST_2, id(11))],
+  ['names one of the guest’s wines', cut('      and not exists (select 1 from public.wines w join public.user_reports r on r.wine_id = w.id where w.user_id = m.guest_id)\n', ''), () => report(STRANGER, GUEST_2, id(11))],
 ]
 const record = () => one<string>('select jsonb_agg(to_jsonb(m) order by m.id)::text from private.guest_photo_moves m')
 const cleanFor = (account: string) => cleanGuestPhotos(admin as never, 5, account)
@@ -1079,9 +1079,9 @@ test('the migration of #1082: its check as it stands, running it twice, and the 
   assert.deepEqual(await state(), old)
   assert.deepEqual(await rules(), rulesBefore)
   await fresh.close()
-  // The one condition is all that differs from the version before.
-  const condition = /      -- Nor while a report[\s\S]*?\n      \)\n/.exec(REPORTS_SQL)![0]
-  assert.equal(cleanupFunction(REPORTS_SQL).replace(condition, ''), cleanupFunction(SQL))
+  // The two conditions are all that differs from the version before.
+  const conditions = /      -- Nor while a report[\s\S]*?r\.wine_id = w\.id where w\.user_id = m\.guest_id\)\n/.exec(REPORTS_SQL)![0]
+  assert.equal(cleanupFunction(REPORTS_SQL).replace(conditions, ''), cleanupFunction(SQL))
   // With a move to look at.
   await moved()
   const reported = async () => (await db.query<{ reported_moves: number }>(check)).rows[0].reported_moves
