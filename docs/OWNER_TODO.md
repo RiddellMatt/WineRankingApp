@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#1067](https://github.com/RiddellMatt/WineRankingApp/pull/1067): Reports: a private place to hold reported files as evidence (#828)
-- [ ] [#1137](https://github.com/RiddellMatt/WineRankingApp/pull/1137): Photo clean-up: keep photos while a report concerns the account (#1082)
 - [ ] [#1140](https://github.com/RiddellMatt/WineRankingApp/pull/1140): A guest's code is checked against their own request first (#1136)
 - [ ] [#1141](https://github.com/RiddellMatt/WineRankingApp/pull/1141): Share a wine list to Decanti from Mail, drive apps and Files (iPhone)
 - [ ] [#1142](https://github.com/RiddellMatt/WineRankingApp/pull/1142): Reports are kept for 90 days after an account is deleted (#1138)
@@ -45,7 +44,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 2. The D-U-N-S number arrived on 2026-12-31: [ask Apple to convert the account, then open the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 3. Before launch, free: [register Decanti with NCMEC's CyberTipline](#email-alert-for-user-reports-617) (step 7).
 4. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
-5. Before the store submission, once Claude has closed #1082: [turn on the deletion of guest accounts left behind](#delete-guest-accounts-left-behind-1030). One setting in Supabase.
+5. Before the store submission, once the migration `20270117` is applied: [turn on the deletion of guest accounts left behind](#delete-guest-accounts-left-behind-1030). One setting in Supabase.
 6. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
 
 ### Waiting for the next TestFlight build
@@ -109,7 +108,7 @@ Added 2027-01-01 by the day shift of 2026-12-31, 7:10pm ET (issue #828, pull req
 
 Added 2026-12-31 by the night shift (issue #1030). You decided on 2026-12-30 that Decanti deletes a guest account 30 days after its wines moved to another account, before the store submission. It starts as a dry run that only counts, so nothing is deleted until the step below. The migration, both functions and the new privacy words went in on 2027-01-01.
 
-- [ ] **Turn off the dry run** (2026-12-31, #1030), before the store submission, once [#1082](https://github.com/RiddellMatt/WineRankingApp/issues/1082) is closed (Claude works on it; the test and the "same values" migration are done). In the Supabase dashboard: Edge Functions > Secrets > add the name `DELETE_LEFTOVER_GUESTS` with the value `on`, in small letters and without spaces or quotes. It isn't a secret. Then tell Claude "leftover guests is on": it checks the next daily run, where the throwaway guest from the test of 2027-01-01 should be the one deleted. Until then, leave the wine "Leftover guest test" in the free test account as it is: without it, the guest is kept. To stop it again, delete that entry. Why: until then the pages promise a deletion that doesn't happen. A deleted guest can't be brought back.
+- [ ] **Turn off the dry run** (2026-12-31, #1030), before the store submission, but only after the migration `20270117_guest_photos_kept_for_reports.sql` ([#1082](https://github.com/RiddellMatt/WineRankingApp/issues/1082)) is applied: it needs your OK in chat, and Claude applies and checks it. The test and the "same values" migration are done. In the Supabase dashboard: Edge Functions > Secrets > add the name `DELETE_LEFTOVER_GUESTS` with the value `on`, in small letters and without spaces or quotes. It isn't a secret. Then tell Claude "leftover guests is on": it checks the next daily run, where the throwaway guest from the test of 2027-01-01 should be the one deleted. Until then, leave the wine "Leftover guest test" in the free test account as it is: without it, the guest is kept. To stop it again, delete that entry. Why: until then the pages promise a deletion that doesn't happen. A deleted guest can't be brought back.
 
 ### Email sign-up, before Confirm email goes on (#931)
 
