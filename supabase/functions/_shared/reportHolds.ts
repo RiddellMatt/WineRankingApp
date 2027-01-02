@@ -10,8 +10,11 @@ import { secretKey } from './keys.ts'
  * failure is named by its step.
  */
 const HOLD_BUCKET = 'report-holds'
-/** From the start, when a deletion stops waiting for each step. With 2 seconds to report a failure, 15 at most. */
-const DELETION_MS = { record: 5_000, copy: 10_000, confirm: 13_000 }
+/**
+ * From the start, when a deletion stops waiting for each step. With 1 second that the
+ * database can wait while the account goes, and 2 to report a failure: 15 at most.
+ */
+const DELETION_MS = { record: 4_000, list: 6_000, copy: 10_000, confirm: 12_000 }
 /** The daily job: for copying, and for any other call. */
 const DAILY_COPY_MS = 45_000
 const CALL_MS = 10_000
@@ -67,19 +70,21 @@ export interface DeletionHold {
   /** Files the deletion has to leave, as '<bucket>/<path>'. Their owner is cleared. */
   keep: Set<string>
   /** The step that failed. */
-  failed: 'record' | 'copy' | 'confirm' | null
+  failed: 'record' | 'list' | 'copy' | 'confirm' | null
 }
 
 /**
- * For delete-account, before it removes any file. Whatever fails or hangs, it
- * answers in 13 seconds. If it can't confirm what may stay, nothing stays:
- * the deletion comes first.
+ * For delete-account, before it removes any file. The reports are saved first, in a
+ * call of their own. Whatever fails or hangs, it answers in 12 seconds. If it can't
+ * confirm what may stay, nothing stays: the deletion comes first.
  */
 export async function holdForDeletion(admin: SupabaseClient, userId: string): Promise<DeletionHold> {
   const start = Date.now()
   let step: NonNullable<DeletionHold['failed']> = 'record'
   try {
-    const files = await call<WaitingFile[]>(admin, 'report_hold_start', { for_account: userId }, start + DELETION_MS.record)
+    if (!(await call<boolean>(admin, 'report_hold_save', { for_account: userId }, start + DELETION_MS.record))) return { keep: new Set(), failed: null }
+    step = 'list'
+    const files = await call<WaitingFile[]>(admin, 'report_hold_start', { for_account: userId }, start + DELETION_MS.list)
     if (!files?.length) return { keep: new Set(), failed: null }
     step = 'copy'
     const held = await copyAndMeasure(admin, files, start + DELETION_MS.copy)

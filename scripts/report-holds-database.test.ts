@@ -130,8 +130,16 @@ const admin = {
     getUser: async () => ({ data: { user: { id: signedIn, identities: [] } }, error: null }),
     admin: {
       signOut: async () => ({ error: null }),
+      getUserById: (who: string) =>
+        go('lookup', async () =>
+          (await one('select exists (select 1 from auth.users where id = $1)', [who])) ? { data: { user: { id: who } }, error: null } : { data: { user: null }, error: Object.assign(new Error('User not found'), { status: 404 }) },
+        ),
       deleteUser: async (who: string) => {
         calls.push('account')
+        if (overtaken) {
+          await deletesByHand(who)
+          return { error: new Error('Database error deleting user') }
+        }
         if (refuses-- > 0 || (await one(`select exists (select 1 from storage.objects where owner_id = $1)`, [who]))) return { error: new Error('Database error deleting user') }
         await db.query('delete from auth.users where id = $1', [who])
         return { error: null }
@@ -143,6 +151,8 @@ const admin = {
 let cutShort = false
 /** How often the account API refuses for another reason. */
 let refuses = 0
+/** Another call deletes the account first, and this one is refused. */
+let overtaken = false
 
 const g = globalThis as Record<string, unknown>
 const env: Record<string, string> = {
@@ -225,9 +235,10 @@ async function setUp({ wine = WINE as string | null, report = true } = {}) {
   trouble = () => undefined
   cutShort = false
   refuses = 0
+  overtaken = false
   migrated = true
   contents.clear()
-  await db.exec('delete from public.user_reports; delete from auth.users; delete from storage.objects; delete from private.report_holds; delete from private.guest_photo_moves;')
+  await db.exec('delete from public.user_reports; delete from auth.users; delete from storage.objects; delete from private.report_holds; delete from private.report_hold_files; delete from private.guest_photo_moves;')
   for (const who of [REPORTER, REPORTED, OTHER, GUEST]) await db.query('insert into auth.users (id, email, is_anonymous) values ($1, $2, $3)', [who, `${who}@example.com`, who === GUEST])
   await db.query(`update public.profiles set display_name = 'SECRETNAME', avatar_url = $2 where id = $1`, [REPORTED, `${address(AVATAR)}?v=1`])
   for (const [n, photo] of [[WINE, PHOTO], [WINE_2, PHOTO_2]]) {
@@ -357,7 +368,10 @@ test('an account deleted from the dashboard: the record is saved, and a report M
   }
   // What docs/REPORTS.md says to run first keeps all of it: the daily job copies, and the answer goes to 0.
   await setUp()
-  const first = () => one<number>('select jsonb_array_length(public.report_hold_start($1))', [REPORTED])
+  const first = async () => {
+    await db.query('select public.report_hold_save($1)', [REPORTED])
+    return one<number>('select jsonb_array_length(public.report_hold_start($1))', [REPORTED])
+  }
   assert.equal(await first(), 2)
   await runDaily()
   assert.equal(await first(), 0)
@@ -403,20 +417,21 @@ async function timed(t: TestContext, who: string): Promise<number> {
 }
 
 for (const how of ['fails', 'throws', 'hangs'] as const) {
-  for (const which of ['report_hold_start', 'copy', 'measure', 'report_hold_confirm', 'every one of them']) {
+  for (const which of ['report_hold_save', 'report_hold_start', 'copy', 'measure', 'report_hold_confirm', 'every one of them']) {
     test(`${which} ${how}: the account is deleted all the same, within 15 seconds more`, async (t) => {
       for (const who of [REPORTED, REPORTER]) {
         await setUp()
         // Sending the error report hangs as well.
         trouble = (step) => (step === 'posthog' ? 'hangs' : step === which || (which === 'every one of them' && /^(report_hold|copy|measure)/.test(step)) ? how : undefined)
         const took = await timed(t, who)
-        assert.ok(took >= 0 && took <= 15_000, `${took} ms`)
+        // The database can wait 1 second more, for a lock, while the account goes.
+        assert.ok(took >= 0 && took <= 14_000, `${took} ms`)
         // The trigger saves the report even when delete-account couldn't.
         assert.equal((await holds()).length, 1)
-        const mine = (await stored()).filter((full) => full.includes(`/${who}/`))
+        const mine = (await stored()).filter((full) => full.includes(`/${who}/`) && !full.startsWith('report-holds/'))
         const waits = who === REPORTED && ['copy', 'measure'].includes(which)
         assert.deepEqual(mine, waits ? [...ABOUT].sort() : [], waits ? 'kept until they are copied' : 'the files go as today')
-        if (which.startsWith('report_hold') || which === 'every one of them') assert.match(reports.join(), /Report hold not finished: (record|confirm)/)
+        if (which.startsWith('report_hold') || which === 'every one of them') assert.match(reports.join(), /Report hold not finished: (record|list|confirm)/)
       }
       // And the next day it is put right, as far as a copy or an original is left.
       trouble = () => undefined
@@ -462,7 +477,7 @@ test('an account that couldn’t be deleted after all keeps its files, and a sec
 test('no report, or no migration yet: the deletion and the daily job do what they did before', async () => {
   await setUp({ report: false })
   await deletes(REPORTED)
-  const plain = ['report_hold_start', 'remove avatars', 'remove wine-photos', 'remove wine-photos', 'remove ai-scan-uploads', 'remove share-cards', 'account', 'guest_photo_cleanup']
+  const plain = ['report_hold_save', 'remove avatars', 'remove wine-photos', 'remove wine-photos', 'remove ai-scan-uploads', 'remove share-cards', 'account', 'guest_photo_cleanup']
   assert.deepEqual(calls, plain)
   assert.deepEqual(await holds(), [])
   assert.deepEqual(await stored(), [REPORTERS])
@@ -498,14 +513,14 @@ test('more files than a page, some of which stay: exactly those stay', async () 
 
 test('after its date a hold goes with its files; one kept for the law stays, and so does all evidence', async () => {
   await setUp()
-  await db.query(`insert into public.user_reports (id, reporter_id, target_user_id, wine_id, reason) values ($1, $2, $3, $4, 'sexual')`, [id(51), OTHER, REPORTED, WINE])
+  await db.query(`insert into public.user_reports (id, reporter_id, target_user_id, wine_id, reason) values ($1, $2, $3, $4, 'sexual')`, [id(51), OTHER, REPORTED, WINE_2])
   const evidence = [`evidence/${REPORT}/files/a.jpg`, `evidence/${REPORTED}/b.jpg`]
   for (const full of evidence) await put(full)
   await deletes(REPORTED)
-  assert.equal((await stored('report-holds')).length, 4)
+  assert.deepEqual(await copies(), contentOf([AVATAR, PHOTO, PHOTO_2]))
   await db.query(`update private.report_holds set delete_after = now() + interval '1 minute'`)
   await runDaily()
-  assert.equal((await stored('report-holds')).length, 4)
+  assert.deepEqual(await copies(), contentOf([AVATAR, PHOTO, PHOTO_2]))
   assert.equal((await holds()).length, 2)
 
   await ends()
@@ -517,9 +532,11 @@ test('after its date a hold goes with its files; one kept for the law stays, and
   trouble = () => undefined
   await runDaily()
   assert.deepEqual((await holds()).map((hold) => hold.report_id), [id(51)])
-  const left = await stored('report-holds')
-  assert.equal(left.length, 2)
-  assert.ok(left.every((full) => full.startsWith(`report-holds/${id(51)}/`)))
+  assert.deepEqual(await copies(), contentOf([AVATAR, PHOTO_2]), 'the profile photo belongs to both')
+  // Nothing left to delete for it doesn't end it either.
+  await db.query(`update private.report_holds set files = '{}'`)
+  await runDaily()
+  assert.deepEqual((await holds()).map((hold) => hold.report_id), [id(51)])
   assert.deepEqual(await stored('evidence'), evidence.sort())
 })
 
@@ -548,19 +565,229 @@ test('a hold kept for the law goes on waiting for its files, past the 7 days and
   for (const full of ABOUT) assert.ok(await has(full))
 })
 
-test('two reports about one file: its original waits for both copies', async () => {
+const report = (n: number, from: string, wine: string | null, about = REPORTED) =>
+  db.query(`insert into public.user_reports (id, reporter_id, target_user_id, wine_id, reason) values ($1, $2, $3, $4, 'other')`, [id(n), from, about, wine])
+const heldFiles = async () => (await db.query<{ files: string[] }>('select files from private.report_holds order by report_id')).rows.map((row) => row.files)
+
+test('a file that was replaced between two holds: its original waits for both versions', async () => {
   await setUp()
-  await db.query(`insert into public.user_reports (id, reporter_id, target_user_id, wine_id, reason) values ($1, $2, $3, $4, 'other')`, [id(51), OTHER, REPORTED, WINE])
+  await report(51, OTHER, WINE)
   trouble = (step) => (step === 'copy' ? 'fails' : undefined)
+  await deletes(REPORTER)
+  await put(AVATAR, 'a new photo')
   await deletes(REPORTED)
-  // Every other copy works: one of each file.
-  const first = new Set(await db.query<{ held_as: string }>('select distinct on (path) held_as from private.report_hold_files order by path, held_as').then(({ rows }) => rows.map((row) => row.held_as)))
-  await db.query(`update private.report_hold_files set state = 'held' where held_as = any ($1)`, [[...first]])
+  const versions = (await db.query<{ held_as: string }>('select held_as from private.report_hold_files where path = $1 order by size desc', [split(AVATAR)[1]])).rows
+  assert.equal(versions.length, 2)
+  await db.query(`update private.report_hold_files set state = 'held' where held_as = $1`, [versions[0]!.held_as])
   await runDaily()
-  for (const full of ABOUT) assert.ok(await has(full))
+  assert.ok(await has(AVATAR))
   trouble = () => undefined
   await runDaily()
-  assert.deepEqual((await stored()).filter((full) => !full.startsWith('report-holds/')), [REPORTERS])
+  assert.deepEqual((await stored()).filter((full) => !full.startsWith('report-holds/')), [])
+})
+
+test('many reports about the same content: each file is copied once, and stays until the last of them ends', async () => {
+  await setUp()
+  for (let n = 100; n < 140; n++) await report(n, OTHER, WINE)
+  await deletes(REPORTED)
+  assert.equal(calls.filter((step) => step === 'copy').length, 2)
+  assert.deepEqual(await copies(), contentOf(ABOUT))
+  const files = await heldFiles()
+  assert.equal(files.length, 41)
+  for (const names of files) assert.deepEqual(names.map((name) => `report-holds/${name}`), await stored('report-holds'))
+  await db.query('update private.report_holds set delete_after = now() where report_id <> $1', [REPORT])
+  await runDaily()
+  assert.deepEqual((await holds()).map((hold) => hold.report_id), [REPORT])
+  assert.deepEqual(await copies(), contentOf(ABOUT))
+  await ends()
+  await runDaily()
+  assert.deepEqual([await holds(), await stored('report-holds'), await states()], [[], [], []])
+})
+
+test('the reports are saved in a call of their own, before any photo is looked up', async () => {
+  await setUp()
+  let saved = -1
+  trouble = (step) => (step === 'report_hold_start' ? 'fails' : undefined)
+  const look = admin.rpc
+  admin.rpc = async (name, args) => {
+    if (name === 'report_hold_start') saved = (await holds())[0]?.content.wines.length ?? 0
+    return look(name, args)
+  }
+  try {
+    await deletes(REPORTED)
+  } finally {
+    admin.rpc = look
+  }
+  assert.equal(saved, 1)
+  assert.equal((await holds())[0]!.content.wines.length, 1)
+  assert.match(reports.join(), /Report hold not finished: list/)
+})
+
+test('the reported wine is gone before either account: the record, the name and the profile photo are held, and no other wine', async () => {
+  // From the dashboard, the reported account's name goes with it.
+  for (const [how, name] of [[() => deletes(REPORTER), 'SECRETNAME'], [() => deletes(REPORTED), 'SECRETNAME'], [() => deletesByHand(REPORTER), 'SECRETNAME'], [() => deletesByHand(REPORTED), null]] as const) {
+    await setUp()
+    await db.query('delete from public.wines where id = $1', [WINE])
+    await how()
+    const [hold] = await holds()
+    assert.deepEqual([hold!.report_id, hold!.content.display_name, hold!.content.wines], [REPORT, name, []])
+  }
+  await setUp()
+  await db.query('delete from public.wines where id = $1', [WINE])
+  await deletes(REPORTED)
+  assert.deepEqual(await copies(), contentOf([AVATAR]))
+})
+
+test('a report that names a wine of someone else holds nothing of that wine', async () => {
+  await setUp()
+  await db.query(`insert into public.wines (id, user_id, name, type, rating, status, added_at, notes) values ($1, $2, 'x', 'Red', 8, 'tried', 1, 'SECRETNOTE')`, [id(64), OTHER])
+  await report(51, REPORTER, id(64))
+  await deletes(REPORTER)
+  const [, hold] = await holds()
+  assert.deepEqual([hold!.report_id, hold!.content.wines], [id(51), []])
+})
+
+test('the server gives each report its ID: one that comes with the ID of a held report is saved under a new one, and that hold keeps its date', async () => {
+  await setUp()
+  await deletes(REPORTER)
+  await db.query(`update private.report_holds set delete_after = now() + interval '5 days'`)
+  const asApp = async (sent: Record<string, unknown>) => {
+    await db.exec(`select set_config('request.jwt.claims', '${JSON.stringify({ sub: OTHER })}', false); set role authenticated;`)
+    try {
+      const keys = Object.keys(sent)
+      await db.query(`insert into public.user_reports (${keys.join()}) values (${keys.map((_, n) => `$${n + 1}`).join()})`, Object.values(sent))
+    } finally {
+      await db.exec(`reset role; select set_config('request.jwt.claims', '', false);`)
+    }
+  }
+  // As reportsDb.ts sends it, and with an ID.
+  const sent = { reporter_id: OTHER, target_user_id: REPORTED, wine_id: WINE, reason: 'spam', note: '' }
+  await asApp(sent)
+  await asApp({ id: REPORT, ...sent })
+  assert.equal(await one('select count(*)::int from public.user_reports where id <> $1', [REPORT]), 2)
+  await deletes(OTHER)
+  assert.equal((await holds()).length, 3)
+  assert.deepEqual((await holds()).map((hold) => hold.days).sort(), [5, 90, 90].sort())
+  // Put in by hand, where the ID is taken as it is: still not the same report.
+  await report(50, GUEST, WINE)
+  await deletes(GUEST)
+  const [hold] = await holds()
+  assert.deepEqual([hold!.report_id, hold!.reporter_id, hold!.days], [REPORT, REPORTER, 5])
+})
+
+test('one wait for a lock per deletion, and a cancelled statement doesn’t stop it', async () => {
+  // Stands in for a hold that another session has locked: counts the tries, and those that could wait a second.
+  await db.exec(`
+    create sequence public.tries; create sequence public.waits;
+    create function public.locked() returns trigger language plpgsql as $$ begin
+      perform nextval('public.tries');
+      if current_setting('lock_timeout') = '1s' then perform nextval('public.waits'); end if;
+      if current_setting('test.only', true) in ('', new.report_id::text) then
+        raise exception using errcode = current_setting('test.code'), message = 'stopped';
+      end if;
+      return new;
+    end $$;
+    create trigger locked before insert on private.report_holds for each row execute function public.locked();`)
+  const counts = async () => [await one('select last_value::int - 1 from public.tries'), await one('select last_value::int - 1 from public.waits')]
+  const run = async (code: string, only = '') => {
+    await setUp()
+    for (let n = 100; n < 111; n++) await report(n, OTHER, WINE)
+    await db.exec(`select setval('public.tries', 1), setval('public.waits', 1), set_config('test.code', '${code}', false), set_config('test.only', '${only}', false)`)
+    await deletesByHand(REPORTED)
+    assert.equal(await one('select count(*)::int from auth.users where id = $1', [REPORTED]), 0)
+    return [...(await counts()), (await holds()).length]
+  }
+  try {
+    assert.deepEqual(await run('55P03'), [12, 1, 0], 'locked: one wait, and the others are tried without one')
+    const [first] = (await db.query<{ id: string }>('select $1::text as id', [REPORT])).rows
+    assert.deepEqual(await run('55P03', first!.id), [12, 1, 11], 'the ones that aren’t locked are saved')
+    assert.deepEqual(await run('57014'), [1, 1, 0], 'cancelled: the others are passed over')
+  } finally {
+    await db.exec('drop trigger locked on private.report_holds; drop function public.locked(); drop sequence public.tries; drop sequence public.waits;')
+  }
+  await setUp()
+  await deletesByHand(REPORTED)
+  assert.equal((await holds()).length, 1, 'the next deletion saves as usual')
+})
+
+test('only the deleted account’s own files lose their owner, and they are copied first', async () => {
+  await setUp()
+  // The reported wine shows a photo in the folder of the reporter, who stays.
+  const theirs = `wine-photos/${REPORTER}/${id(62)}/${id(73)}.jpg`
+  await put(theirs)
+  await db.query('update public.wines set photo_urls = $2 where id = $1', [WINE, [address(PHOTO), address(theirs)]])
+  trouble = (step) => (step === 'copy' ? 'fails' : undefined)
+  await deletes(REPORTED)
+  const owner = (full: string) => one('select owner_id from storage.objects where bucket_id = $1 and name = $2', [...split(full)])
+  assert.deepEqual([await owner(theirs), await owner(PHOTO), await owner(AVATAR)], [REPORTER, null, null])
+  // And its own are the first to be copied.
+  await setUp()
+  await put(theirs)
+  await db.query('update public.wines set photo_urls = $2 where id = $1', [WINE, [address(PHOTO), address(theirs)]])
+  await db.query('select public.report_hold_save($1)', [REPORTED])
+  const files = await one<{ path: string }[]>('select public.report_hold_start($1)', [REPORTED])
+  assert.deepEqual(files.map((file) => file.path.split('/')[0]), [REPORTED, REPORTED, REPORTER])
+  // Also when there are more than one run takes.
+  await setUp()
+  const many = Array.from({ length: 501 }, (_, n) => `wine-photos/${REPORTER}/${id(62)}/${id(3000 + n)}.jpg`)
+  for (const full of many) await put(full)
+  await db.query('update public.wines set photo_urls = $2 where id = $1', [WINE, [...many, PHOTO].map(address)])
+  await db.query('select public.report_hold_save($1)', [REPORTED])
+  const batch = await one<{ path: string }[]>('select public.report_hold_start($1)', [REPORTED])
+  assert.equal(batch.length, 500)
+  assert.deepEqual(batch.slice(0, 2).map((file) => file.path.split('/')[0]), [REPORTED, REPORTED])
+})
+
+test('a hold kept for the law keeps its date at a deletion', async () => {
+  await setUp()
+  await db.query('select public.report_hold_save($1)', [REPORTED])
+  await db.query(`update private.report_holds set legal = true, delete_after = now() + interval '300 days'`)
+  await deletes(REPORTED)
+  assert.equal((await holds())[0]!.days, 300)
+})
+
+test('the photos are looked up once, at the first deletion', async () => {
+  await setUp()
+  await deletes(REPORTER)
+  const before = await heldFiles()
+  await put(AVATAR, 'a new photo')
+  await deletes(REPORTED)
+  assert.deepEqual(await heldFiles(), before)
+  assert.deepEqual(await copies(), contentOf(ABOUT))
+})
+
+test('nothing is copied for a hold that has ended, and a copy that comes in after it is gone is deleted', async () => {
+  await setUp()
+  trouble = (step) => (step === 'copy' ? 'fails' : undefined)
+  await deletes(REPORTER)
+  const [files] = await heldFiles()
+  await ends()
+  trouble = () => undefined
+  await runDaily()
+  assert.ok(!calls.includes('copy'))
+  assert.deepEqual([await holds(), await states()], [[], []])
+  await put(`report-holds/${files![0]}`)
+  await runDaily()
+  assert.deepEqual(await stored('report-holds'), [])
+  for (const full of ALL) assert.ok(await has(full))
+})
+
+test('another call deleted the account first: the files that wait stay, and are copied the next day', async (t) => {
+  await setUp()
+  trouble = (step) => (step === 'copy' ? 'fails' : undefined)
+  overtaken = true
+  signedIn = REPORTED
+  assert.equal((await call(deletion)).status, 500)
+  assert.deepEqual(await stored(), [...ABOUT, REPORTERS].sort())
+  trouble = () => undefined
+  await runDaily()
+  assert.deepEqual(await copies(), contentOf(ABOUT))
+  // No answer to whether it still exists: the deletion comes first.
+  await setUp()
+  trouble = (step) => (step === 'copy' ? 'fails' : step === 'lookup' ? 'hangs' : undefined)
+  refuses = 1
+  assert.ok((await timed(t, REPORTED)) <= 15_000)
+  assert.deepEqual(await stored(), [REPORTERS])
 })
 
 test('the daily job never hangs or breaks the rest, whatever step fails', async () => {
@@ -658,7 +885,7 @@ test('app users can’t read or write a hold, its files or its functions', async
       for (const table of ['report_holds', 'report_hold_files']) {
         for (const sql of [`select * from private.${table}`, `delete from private.${table}`, `insert into private.${table} default values`]) await assert.rejects(db.query(sql), /permission denied/, sql)
       }
-      for (const fn of ['report_hold_start()', `report_hold_confirm('{}')`, 'report_hold_due()', 'report_hold_end()']) await assert.rejects(db.query(`select public.${fn}`), /permission denied/, fn)
+      for (const fn of [`report_hold_save('${REPORTED}')`, 'report_hold_start()', `report_hold_confirm('{}')`, 'report_hold_due()', 'report_hold_end()']) await assert.rejects(db.query(`select public.${fn}`), /permission denied/, fn)
       assert.equal((await db.query(`select 1 from storage.objects where bucket_id = 'report-holds'`)).rows.length, 0)
       await assert.rejects(db.query(`insert into storage.objects (bucket_id, name) values ('report-holds', $1)`, [`${REPORTED}/x.jpg`]), /row-level security/)
       assert.equal((await db.query(`update storage.objects set name = name where bucket_id = 'report-holds' returning 1`)).rows.length, 0)
@@ -682,10 +909,10 @@ test('the migration: its check as it stands, running it twice, what it changes, 
   }
   const rules = async () => new Map((await fresh.query<{ kind: string; name: string }>(RULES_SQL)).rows.map((row) => [`${row.kind} ${row.name}`, JSON.stringify(row)]))
   const before = await rules()
-  const old = { ready: true, private: null, tables: 0, functions: 0, triggers: 0, replaced: 0, open_to_app_users: 0, without_empty_path: 0, tables_open: 0, policies: 0 }
+  const old = { ready: true, private: null, tables: 0, columns: 0, functions: 0, triggers: 0, replaced: 0, open_to_app_users: 0, without_empty_path: 0, tables_open: 0, policies: 0 }
   assert.deepEqual(await state(), old)
   await fresh.exec(SQL)
-  assert.deepEqual(await state(), { ...old, private: true, tables: 2, functions: 4, triggers: 1, replaced: 2 })
+  assert.deepEqual(await state(), { ...old, private: true, tables: 2, columns: 1, functions: 5, triggers: 3, replaced: 2 })
   const applied = await rules()
   assert.deepEqual([...before].filter(([name, is]) => applied.get(name) !== is).map(([name]) => name), ['function guest_photo_cleanup(uuid,integer)', 'function leftover_guests(uuid,integer)'])
   await fresh.exec(SQL)
@@ -700,6 +927,8 @@ test('the migration: its check as it stands, running it twice, what it changes, 
   await fresh.exec(undoOf(MIGRATION))
   const undone = await rules()
   undone.delete('bucket report-holds')
+  // What Postgres leaves of a dropped column.
+  for (const name of undone.keys()) if (name.startsWith('column user_reports.') && name.includes('pg.dropped')) undone.delete(name)
   assert.deepEqual(undone, before)
   await fresh.close()
 })

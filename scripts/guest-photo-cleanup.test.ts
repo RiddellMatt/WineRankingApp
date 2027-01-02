@@ -37,7 +37,7 @@ g.__createClient = () => ({
     getUser: async () => ({ data: { user: { id: UID, identities: [], app_metadata: {} } }, error: null }),
     admin: { signOut: async () => ({ error: null }), deleteUser: async (who: string) => (happened.push(who === UID ? 'account' : `guest ${who}`), deleteUser()) },
   },
-  rpc: async (name: string, args: { for_account: string | null; for_guest: string | null }) => name === 'leftover_guests' ? leftover(args) : name === 'report_hold_start' ? MISSING : (happened.push(`${name} ${args.for_account}`), listed(args)),
+  rpc: async (name: string, args: { for_account: string | null; for_guest: string | null }) => name === 'leftover_guests' ? leftover(args) : name.startsWith('report_hold_') ? MISSING : (happened.push(`${name} ${args.for_account}`), listed(args)),
   storage: {
     from: (bucket: string) => ({
       list: async () => (scansFail && bucket === 'ai-scan-uploads' ? { data: null, error: new Error('list failed') } : { data: [], error: null }),

@@ -24,19 +24,19 @@ Ban the account that shared it first (Authentication > Users > the account > Ban
 
 ## Kept after a deletion
 
-When either account of a report is deleted, the report is kept for 90 days from that day, then deleted by the daily clean-up. Kept are the report, the account's name and profile photo, and the reported wine's name, winery, notes, place and photos (of all its wines, if the report names none). Nothing else of the account is. Only Matt opens it, as with `evidence`; no AI session does.
+When either account of a report is deleted, the report is kept for 90 days from that day, then deleted by the daily clean-up. Kept are the report, the account's name and profile photo, and the reported wine's name, winery, notes, place and photos. A report about the account itself keeps the same of all its wines. If the reported wine was removed before (`wine_removed` is true), no wine is kept. Nothing else of the account is. Only Matt opens it, as with `evidence`; no AI session does.
 
 Open ones, in Supabase, SQL Editor:
 
 ```sql
-select h.*, (select jsonb_object_agg(state, files) from (
-  select f.state, count(*) as files from private.report_hold_files f where f.report_id = h.report_id group by 1) s) as files
+select h.*, (select jsonb_object_agg(s.state, s.files) from (
+  select f.state, count(*) as files from private.report_hold_files f where f.held_as = any (h.files) group by 1) s) as photos
 from private.report_holds h order by h.reported_at desc;
 ```
 
-- **Photos** are in Storage > `report-holds` > report ID. `waiting` in `files`: not copied yet, so the original is still at its public address. The daily clean-up tries again, and after 7 days deletes the original anyway.
+- **Photos** are in Storage > `report-holds`, under the names in `files`. Each is stored once, also when several reports are about it. `waiting` in `photos`: not copied yet, so the original is still at its public address. The daily clean-up tries again, and deletes the original anyway once the account has been gone for about 8 days.
 - **Deleting an account from the dashboard** keeps the report. To keep what it is about too, run step 3 of "Delete an account" first.
-- **Done with it early:** `update private.report_holds set delete_after = now() where report_id = 'THE REPORT ID';` The next daily clean-up deletes it with its photos. Don't delete the row by hand: its photos would stay.
+- **Done with it early:** `update private.report_holds set delete_after = now() where report_id = 'THE REPORT ID';` The next daily clean-up deletes it, with the photos that no other report needs.
 - **The law or the police need it:** `update private.report_holds set legal = true, delete_after = reported_at + interval '1 year' where report_id = 'THE REPORT ID';` The clean-up then leaves it alone, also after that day. To end it, set `legal = false` and `delete_after = now()`. For sexual content involving a child, follow the next section as well.
 
 ## Proposal for Matt to confirm: what each reason leads to
@@ -137,7 +137,7 @@ A removed file's public address can still answer from caches for about an hour.
 - **Delete an account:** its reports leave `user_reports` with it, and are kept for 90 days ("Kept after a deletion").
   1. Write the decision down, and answer every reporter (see "Finish").
   2. Suspend it and wait an hour, so nothing new is uploaded.
-  3. Keep what its reports are about: in the SQL Editor, run `select jsonb_array_length(public.report_hold_start('ACCOUNT ID'));`. It says how many photos still have to be copied. Above 0: the daily clean-up copies them, so run it again the next day, and go on at 0.
+  3. Keep what its reports are about: in the SQL Editor, run `select public.report_hold_save('ACCOUNT ID'); select jsonb_array_length(public.report_hold_start('ACCOUNT ID'));`. The last number says how many photos still have to be copied. Above 0: the daily clean-up copies them, so run it again the next day, and go on at 0.
   4. In Storage, delete the folder named with the account ID in `avatars`, `wine-photos`, `ai-scan-uploads` and `share-cards`. Never use SQL: [the files stay behind](https://supabase.com/docs/guides/storage/management/delete-objects).
   5. Authentication > Users > the account > Delete user. Supabase [refuses while it owns files](https://supabase.com/docs/guides/auth/managing-user-data).
 

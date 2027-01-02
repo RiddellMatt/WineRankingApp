@@ -12,6 +12,8 @@ const REPORT_MS = 2000
 /** The same for the photos left by guests whose wines this account took over. The daily job does the rest. */
 const GUEST_PHOTOS_MS = 5000
 const GUEST_PHOTOS_ROUNDS = 5
+/** When an account couldn't be deleted: how long to wait to hear whether it still exists. */
+const LOOKUP_MS = 2000
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -40,7 +42,7 @@ Deno.serve(async (req) => {
     }))
     const reported = appleFailure ? reportAppleFailure(appleFailure) : null
 
-    // Before any file goes. Never throws, and ends in 13 seconds whatever fails (#1138).
+    // Before any file goes. Never throws, and ends in 12 seconds whatever fails (#1138).
     const { keep, failed } = await holdForDeletion(admin, user.id)
     const holdReported = failed ? reportHoldFailure(failed) : null
 
@@ -55,7 +57,8 @@ Deno.serve(async (req) => {
     }
 
     let { error: deleteError } = await admin.auth.admin.deleteUser(user.id)
-    if (deleteError && keep.size > 0) {
+    // Another call can have deleted it meanwhile. Then what was left is still to be copied, and stays.
+    if (deleteError && keep.size > 0 && !(await isGone(admin, user.id))) {
       // In case a file that was left is what stops it: the deletion comes first.
       await removeAccountFiles(admin, user.id)
       deleteError = (await admin.auth.admin.deleteUser(user.id)).error
@@ -80,6 +83,13 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Could not delete the account.' }, 500)
   }
 })
+
+/** Only if the account API says so: any other answer, or none, counts as no. */
+async function isGone(admin: SupabaseClient, userId: string): Promise<boolean> {
+  const late = new Promise<null>((resolve) => setTimeout(resolve, LOOKUP_MS, null))
+  const answer = await Promise.race([admin.auth.admin.getUserById(userId), late]).catch(() => null)
+  return answer?.error?.status === 404
+}
 
 /** The account is deleted, whatever becomes of this. What fails is tried again by clean-scan-uploads. */
 async function removeGuestPhotos(admin: SupabaseClient, userId: string): Promise<void> {

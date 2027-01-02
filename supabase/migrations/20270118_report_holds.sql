@@ -13,17 +13,23 @@
 -- guest_photo_cleanup, and 20270114 of leftover_guests. Running one of those again
 -- after this one brings that version back. Run this one again right after it.
 --
--- It adds a private bucket, two private tables, a trigger on user_reports, four
--- functions that only the server key can call, and four private ones. It replaces:
+-- It adds a private bucket, two private tables, a column and three triggers on
+-- user_reports, five functions that only the server key can call, and seven private
+-- ones. It replaces:
 --   * guest_photo_cleanup, which now also leaves a file alone while a report is
 --     about it, or while it still has to be copied for one;
 --   * leftover_guests, which passes over a guest with such a file.
 -- No row is changed and nothing is deleted by applying this file.
 --
+-- Just before applying: how many reports name no wine. From then on a report says
+-- whether its wine was removed (wine_removed); these can't tell, so they count as
+-- reports about the account. It reads only, and shows one number.
+--   select count(*) from public.user_reports where wine_id is null;
+--
 -- Check, before and after: the query below, as it stands. It reads only, and shows
 -- counts and true or false.
---   Before: ready true, private null, tables 0, functions 0, triggers 0, replaced 0.
---   After:  ready true, private true, tables 2, functions 4, triggers 1, replaced 2.
+--   Before: ready true, private null, tables 0, columns 0, functions 0, triggers 0, replaced 0.
+--   After:  ready true, private true, tables 2, columns 1, functions 5, triggers 3, replaced 2.
 --   Both:   open_to_app_users 0, without_empty_path 0, tables_open 0, policies 0.
 -- If ready is false before, stop: an earlier migration isn't in, or this database
 -- may not clear the owner of a stored file.
@@ -35,8 +41,9 @@ select
       and proname = 'guest_photo_cleanup' and prosrc like '%public.user_reports%')) as ready,
   (select not public from storage.buckets where id = 'report-holds') as private,
   (select count(*) from pg_class where relnamespace = 'private'::regnamespace and relkind = 'r' and relname like 'report_hold%') as tables,
+  (select count(*) from pg_attribute where attrelid = 'public.user_reports'::regclass and attname = 'wine_removed' and not attisdropped) as columns,
   count(*) filter (where proname like 'report_hold%' and pronamespace = 'public'::regnamespace) as functions,
-  (select count(*) from pg_trigger where tgrelid = 'public.user_reports'::regclass and tgname = 'user_reports_hold') as triggers,
+  (select count(*) from pg_trigger where tgrelid = 'public.user_reports'::regclass and tgname in ('user_reports_hold', 'user_reports_id', 'user_reports_wine_removed')) as triggers,
   count(*) filter (where proname in ('guest_photo_cleanup', 'leftover_guests') and prosrc like '%private.report_hold_files%') as replaced,
   count(*) filter (where has_function_privilege('anon', oid, 'execute')
     or has_function_privilege('authenticated', oid, 'execute')) as open_to_app_users,
@@ -48,7 +55,7 @@ select
     and concat(qual, with_check) not like '%bucket_id = %') as policies
 from pg_proc
 where pronamespace in ('public'::regnamespace, 'private'::regnamespace)
-  and (proname in ('guest_photo_cleanup', 'leftover_guests', 'hold_report', 'keep_deleted_report', 'public_file', 'folder_owner')
+  and (proname in ('guest_photo_cleanup', 'leftover_guests', 'hold_report', 'keep_deleted_report', 'new_report_id', 'note_removed_wine', 'public_file', 'folder_owner')
     or proname like 'report_hold%');
 */
 -- Tested in scripts/report-holds-database.test.ts.
@@ -56,6 +63,48 @@ where pronamespace in ('public'::regnamespace, 'private'::regnamespace)
 insert into storage.buckets (id, name, public)
 values ('report-holds', 'report-holds', false)
 on conflict (id) do update set public = false;
+
+-- True: the report was about a wine, and that wine is gone. So it isn't taken for a
+-- report about the whole account, which names no wine either.
+alter table public.user_reports add column if not exists wine_removed boolean not null default false;
+
+create or replace function private.note_removed_wine()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.wine_removed := true;
+  return new;
+end;
+$$;
+
+-- The foreign key's "on delete set null" fires it too.
+drop trigger if exists user_reports_wine_removed on public.user_reports;
+create trigger user_reports_wine_removed
+  before update of wine_id on public.user_reports
+  for each row when (old.wine_id is not null and new.wine_id is null)
+  execute function private.note_removed_wine();
+
+-- The server gives a report its ID, as it already did for every report the app
+-- sends. A report that comes with one is saved all the same, under a new ID.
+create or replace function private.new_report_id()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    new.id := gen_random_uuid();
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists user_reports_id on public.user_reports;
+create trigger user_reports_id
+  before insert on public.user_reports
+  for each row execute function private.new_report_id();
 
 -- One row per report, made when the first of its two accounts is deleted. No
 -- foreign keys: it has to outlive both accounts and the report.
@@ -69,28 +118,31 @@ create table if not exists private.report_holds (
   reported_at timestamptz not null,
   -- display_name, avatar_url, and the wines: id, name, winery, notes, place, photo_urls.
   content jsonb not null,
+  -- Its photos: held_as in report_hold_files. Null: not looked up yet.
+  files text[],
   held_at timestamptz not null default now(),
   delete_after timestamptz not null default now() + interval '90 days',
   -- True: the daily job never ends this hold, whatever delete_after says.
   legal boolean not null default false
 );
 
--- The photos that belong to it. Copied to report-holds under `held_as`.
+-- The photos they are about. One row, and one copy in report-holds under `held_as`,
+-- for each version of a file, however many holds name it.
 --   waiting  not copied yet, or the copy's size isn't confirmed: the original stays
 --   held     the copy is confirmed
 --   lost     gone before it was copied, or still not copied after 7 days
 create table if not exists private.report_hold_files (
   held_as text primary key,
-  report_id uuid not null references private.report_holds (report_id) on delete cascade,
   bucket text not null,
   path text not null,
+  -- New each time a file is replaced.
+  version text not null,
   size bigint,
   state text not null default 'waiting' check (state in ('waiting', 'held', 'lost')),
   tried_at timestamptz,
-  -- When the daily job first saw that the account it came from, or the reported one, is gone.
+  -- When the daily job first saw that the account it came from, or a reported one, is gone.
   left_at timestamptz
 );
-create index if not exists report_hold_files_report_idx on private.report_hold_files (report_id);
 
 alter table private.report_holds enable row level security;
 alter table private.report_hold_files enable row level security;
@@ -116,6 +168,16 @@ as $$
   select (regexp_match(path, '^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/'))[1]::uuid;
 $$;
 
+-- The files that a hold which hasn't ended names. Nothing else is copied or kept.
+create or replace function private.report_hold_live_files()
+returns setof text
+language sql
+stable
+set search_path = ''
+as $$
+  select distinct unnest(h.files) from private.report_holds h where h.legal or h.delete_after > now();
+$$;
+
 -- Saves a report and the words it is about. The report is still there, so neither
 -- account was deleted before now: the 90 days start again. What is saved stays as it was.
 create or replace function private.hold_report(r public.user_reports)
@@ -125,7 +187,7 @@ set search_path = ''
 as $$
 begin
   update private.report_holds h set delete_after = now() + interval '90 days'
-  where h.report_id = r.id and not h.legal;
+  where h.report_id = r.id and h.reporter_id = r.reporter_id and h.target_user_id = r.target_user_id and not h.legal;
   insert into private.report_holds (report_id, reporter_id, target_user_id, wine_id, reason, note, reported_at, content)
   select r.id, r.reporter_id, r.target_user_id, r.wine_id, r.reason, r.note, r.created_at, jsonb_build_object(
     'display_name', (select p.display_name from public.profiles p where p.id = r.target_user_id),
@@ -135,7 +197,8 @@ begin
         'id', w.id, 'name', w.name, 'winery', w.winery, 'notes', w.notes, 'place', w.purchased_at, 'photo_urls', w.photo_urls
       ) order by w.id)
       from public.wines w
-      where w.id = r.wine_id or (r.wine_id is null and w.user_id = r.target_user_id)
+      -- Bringing a guest's wine over makes a new wine, so the reported one is always the reported account's.
+      where w.user_id = r.target_user_id and (w.id = r.wine_id or (r.wine_id is null and not r.wine_removed))
     ), '[]'::jsonb))
   where not exists (select 1 from private.report_holds h where h.report_id = r.id)
   on conflict (report_id) do nothing;
@@ -143,8 +206,10 @@ end;
 $$;
 
 -- However an account is deleted, its reports are saved. A report that is deleted
--- while both accounts exist isn't. It lists no files: that is for delete-account.
--- Nothing that goes wrong here may stop the deletion.
+-- while both accounts exist isn't. It looks up no files: that is for delete-account.
+-- Nothing that goes wrong here may stop the deletion, or hold it up more than once:
+-- after one wait for a lock, the deletion's other reports are saved only if that
+-- takes no waiting, and after a cancelled statement they are passed over.
 create or replace function private.keep_deleted_report()
 returns trigger
 language plpgsql
@@ -152,15 +217,31 @@ security definer
 set search_path = ''
 set lock_timeout = '1s'
 as $$
+declare
+  -- Lasts until the end of the transaction.
+  may_wait text := coalesce(nullif(current_setting('report_holds.may_wait', true), ''), '1s');
 begin
+  if may_wait = 'stop' then
+    return old;
+  end if;
+  perform set_config('lock_timeout', may_wait, true);
   if (select count(*) from auth.users u where u.id in (old.reporter_id, old.target_user_id)) < 2 then
     perform private.hold_report(old);
   end if;
   return old;
-exception when others then
-  -- Only the error code: the message could repeat the report.
-  raise warning 'A report was not saved when its account was deleted: error %', sqlstate;
-  return old;
+exception
+  -- Not among the "others": a statement timeout, for one.
+  when query_canceled then
+    perform set_config('report_holds.may_wait', 'stop', true);
+    raise warning 'Reports were not saved when their account was deleted: cancelled';
+    return old;
+  when others then
+    if sqlstate = '55P03' then
+      perform set_config('report_holds.may_wait', '1ms', true);
+    end if;
+    -- Only the error code: the message could repeat the report.
+    raise warning 'A report was not saved when its account was deleted: error %', sqlstate;
+    return old;
 end;
 $$;
 
@@ -169,10 +250,31 @@ create trigger user_reports_hold
   before delete on public.user_reports
   for each row execute function private.keep_deleted_report();
 
--- For delete-account, before it removes any file: saves every report by or about
--- the account and lists the photos it is about. Returns what still has to be
--- copied for it, its own folder first. Without an account, for the daily job:
--- saves nothing, and returns the 500 files tried longest ago.
+-- For delete-account, first and in a call of its own: saves every report by or
+-- about the account. False: no hold concerns this account, and there is nothing
+-- more to do.
+create or replace function public.report_hold_save(for_account uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+set lock_timeout = '2s'
+as $$
+begin
+  perform private.hold_report(r) from (
+    select * from public.user_reports r
+    where r.reporter_id = for_account or r.target_user_id = for_account
+    order by r.id
+  ) r;
+  return exists (select 1 from private.report_holds h where for_account in (h.reporter_id, h.target_user_id))
+    or exists (select 1 from private.report_hold_files f where f.state = 'waiting' and private.folder_owner(f.path) = for_account);
+end;
+$$;
+
+-- For delete-account, after report_hold_save and before it removes any file: looks
+-- up the photos its holds are about. Returns what still has to be copied for it, its
+-- own folder first. Without an account, for the daily job: looks nothing up, and
+-- returns the 500 files tried longest ago.
 create or replace function public.report_hold_start(for_account uuid default null)
 returns jsonb
 language plpgsql
@@ -184,29 +286,50 @@ declare
   files jsonb;
 begin
   if for_account is not null then
-    perform private.hold_report(r) from public.user_reports r
-    where r.reporter_id = for_account or r.target_user_id = for_account;
+    -- Always in this order, so that two deletions at once wait for each other.
+    perform 1 from private.report_holds h
+    where for_account in (h.reporter_id, h.target_user_id) order by h.report_id for update;
 
-    -- The version, new each time a file is replaced, is part of the name.
-    insert into private.report_hold_files (held_as, report_id, bucket, path, size)
-    select h.report_id || '/' || encode(sha256(convert_to(concat_ws(' ', o.bucket_id, o.name,
-        coalesce(to_jsonb(o) ->> 'version', o.updated_at::text)), 'UTF8')), 'hex')
-        || coalesce(lower(substring(o.name from '\.[A-Za-z0-9]{1,5}$')), ''),
-      h.report_id, o.bucket_id, o.name, (o.metadata ->> 'size')::bigint
-    from private.report_holds h
-    cross join lateral (
-      select private.public_file(h.content ->> 'avatar_url') as file
-      union
-      select private.public_file(url)
-      from jsonb_array_elements(h.content -> 'wines') as wine, jsonb_array_elements_text(wine -> 'photo_urls') as url
-    ) shown
-    join storage.objects o on o.bucket_id = split_part(shown.file, '/', 1)
-      and o.name = substr(shown.file, strpos(shown.file, '/') + 1)
-    where (h.reporter_id = for_account or h.target_user_id = for_account)
-      -- Once, at the first deletion; or now, if the trigger saved the report then.
-      and (exists (select 1 from public.user_reports r where r.id = h.report_id)
-        or not exists (select 1 from private.report_hold_files f where f.report_id = h.report_id))
-    on conflict do nothing;
+    -- Many reports can be about the same content: the photos of one stand for all of them.
+    with mine as materialized (
+      select min(h.report_id::text)::uuid as one, array_agg(h.report_id) as reports from private.report_holds h
+      where for_account in (h.reporter_id, h.target_user_id) and (h.legal or h.delete_after > now())
+        -- Once, at the first deletion; or now, if the trigger saved the report then.
+        and (h.files is null or exists (select 1 from public.user_reports r where r.id = h.report_id))
+      group by md5(h.content::text)
+    ), shown as materialized (
+      select h.report_id as one, h.content ->> 'avatar_url' as url from mine m join private.report_holds h on h.report_id = m.one
+      union all
+      select h.report_id, url
+      from mine m join private.report_holds h on h.report_id = m.one,
+        jsonb_array_elements(h.content -> 'wines') as wine, jsonb_array_elements_text(wine -> 'photo_urls') as url
+    ), found as materialized (
+      select a.url, o.bucket_id as bucket, o.name as path, coalesce(to_jsonb(o) ->> 'version', o.updated_at::text) as version,
+        (o.metadata ->> 'size')::bigint as size
+      from (select u.url, private.public_file(u.url) as file from (select distinct s.url from shown s) u) a
+      join storage.objects o on o.bucket_id = split_part(a.file, '/', 1)
+        and o.name = substr(a.file, strpos(a.file, '/') + 1)
+    ), known as materialized (
+      select f.held_as, f.bucket, f.path, f.version from private.report_hold_files f
+      where f.held_as in (select private.report_hold_live_files())
+    ), added as (
+      -- In a folder named after the account whose folder the original is in.
+      insert into private.report_hold_files (held_as, bucket, path, version, size)
+      select split_part(f.path, '/', 1) || '/' || gen_random_uuid() || coalesce(lower(substring(f.path from '\.[A-Za-z0-9]{1,5}$')), ''),
+        f.bucket, f.path, f.version, f.size
+      from (select distinct f.bucket, f.path, f.version, f.size from found f) f
+      where not exists (select 1 from known k where (k.bucket, k.path, k.version) = (f.bucket, f.path, f.version))
+      returning held_as, bucket, path, version
+    ), named as (
+      select s.one, array_agg(distinct k.held_as) as files
+      from shown s join found f on f.url = s.url
+      join (select * from known union all select * from added) k on (k.bucket, k.path, k.version) = (f.bucket, f.path, f.version)
+      group by s.one
+    )
+    update private.report_holds h
+    set files = array(select unnest(h.files) union select unnest(n.files) order by 1)
+    from mine m left join named n on n.one = m.one
+    where h.report_id = any (m.reports);
   else
     -- Gone, and nothing was copied.
     update private.report_hold_files f set state = 'lost'
@@ -217,9 +340,12 @@ begin
 
   with batch as (
     select f.held_as, f.bucket, f.path, f.size, private.folder_owner(f.path) is not distinct from for_account as own, f.tried_at
-    from private.report_hold_files f join private.report_holds h on h.report_id = f.report_id
+    from private.report_hold_files f
     where f.state = 'waiting'
-      and (for_account is null or for_account in (h.reporter_id, h.target_user_id, private.folder_owner(f.path)))
+      -- Not for a hold that has ended.
+      and f.held_as in (select private.report_hold_live_files())
+      and (for_account is null or private.folder_owner(f.path) = for_account
+        or f.held_as in (select unnest(h.files) from private.report_holds h where for_account in (h.reporter_id, h.target_user_id)))
     order by own desc, f.tried_at nulls first, f.held_as
     limit 500
   ), tried as (
@@ -251,6 +377,7 @@ begin
     from (
       select distinct f.bucket, f.path from private.report_hold_files f
       where f.state = 'waiting' and private.folder_owner(f.path) = for_account
+        and f.held_as in (select private.report_hold_live_files())
     ) waiting
     where o.bucket_id = waiting.bucket and o.name = waiting.path
     returning o.bucket_id || '/' || o.name as file
@@ -263,7 +390,8 @@ $$;
 -- For the daily job, after it tried to copy. Returns, at most 1,000 of each:
 --   originals  '<bucket>/<path>' of files left behind by a deleted account, once
 --              they are held, or 7 days on, or when the hold ends
---   copies     everything in report-holds of the holds that end now
+--   copies     everything in report-holds that no hold names, or only ended ones.
+--              So also a copy that came in after its hold was gone
 create or replace function public.report_hold_due()
 returns jsonb
 language plpgsql
@@ -276,15 +404,18 @@ declare
   copies jsonb;
 begin
   update private.report_hold_files f set left_at = now()
-  from private.report_holds h
-  where h.report_id = f.report_id and f.state = 'waiting' and f.left_at is null
-    and (not exists (select 1 from auth.users u where u.id = h.target_user_id)
-      or not exists (select 1 from auth.users u where u.id = private.folder_owner(f.path)));
+  where f.state = 'waiting' and f.left_at is null
+    and (not exists (select 1 from auth.users u where u.id = private.folder_owner(f.path))
+      or f.held_as in (
+        select unnest(h.files) from private.report_holds h
+        where not exists (select 1 from auth.users u where u.id = h.target_user_id)
+      ));
 
   update private.report_hold_files f set state = 'lost'
-  from private.report_holds h
-  where h.report_id = f.report_id and f.state = 'waiting' and not h.legal
-    and (f.left_at < now() - interval '7 days' or h.delete_after <= now());
+  where f.state = 'waiting'
+    and (f.held_as not in (select private.report_hold_live_files())
+      or (f.left_at < now() - interval '7 days'
+        and f.held_as not in (select unnest(h.files) from private.report_holds h where h.legal)));
 
   select jsonb_agg(due.file) into originals
   from (
@@ -294,7 +425,7 @@ begin
     where f.state <> 'waiting'
       and private.folder_owner(f.path) is not null
       and not exists (select 1 from auth.users u where u.id = private.folder_owner(f.path))
-      -- Another report can still be waiting for the same file.
+      -- Another version of it can still be waiting.
       and not exists (
         select 1 from private.report_hold_files other
         where other.state = 'waiting' and other.bucket = f.bucket and other.path = f.path
@@ -304,11 +435,8 @@ begin
 
   select jsonb_agg(due.name) into copies
   from (
-    select o.name
-    from private.report_holds h
-    join storage.objects o on o.bucket_id = 'report-holds'
-      and o.name collate "C" > h.report_id || '/' and o.name collate "C" < h.report_id || '0'
-    where h.delete_after <= now() and not h.legal
+    select o.name from storage.objects o
+    where o.bucket_id = 'report-holds' and o.name not in (select private.report_hold_live_files())
     limit 1000
   ) due;
 
@@ -325,33 +453,37 @@ security definer
 set search_path = ''
 set lock_timeout = '2s'
 as $$
+  delete from private.report_hold_files f
+  where f.held_as not in (select private.report_hold_live_files())
+    and not exists (select 1 from storage.objects o where o.bucket_id = 'report-holds' and o.name = f.held_as)
+    and (exists (select 1 from auth.users u where u.id = private.folder_owner(f.path))
+      or not exists (select 1 from storage.objects o where o.bucket_id = f.bucket and o.name = f.path));
+
   with ended as (
     delete from private.report_holds h
     where h.delete_after <= now() and not h.legal
       and not exists (
-        select 1 from storage.objects o
-        where o.bucket_id = 'report-holds'
-          and o.name collate "C" > h.report_id || '/' and o.name collate "C" < h.report_id || '0'
-      )
-      and not exists (
         select 1 from private.report_hold_files f
-        join storage.objects o on o.bucket_id = f.bucket and o.name = f.path
-        where f.report_id = h.report_id
-          and not exists (select 1 from auth.users u where u.id = private.folder_owner(f.path))
+        where f.held_as = any (h.files) and f.held_as not in (select private.report_hold_live_files())
       )
     returning 1
   )
   select count(*)::integer from ended;
 $$;
 
+revoke all on function private.note_removed_wine() from public, anon, authenticated, service_role;
+revoke all on function private.new_report_id() from public, anon, authenticated, service_role;
+revoke all on function private.report_hold_live_files() from public, anon, authenticated, service_role;
 revoke all on function private.public_file(text) from public, anon, authenticated, service_role;
 revoke all on function private.folder_owner(text) from public, anon, authenticated, service_role;
 revoke all on function private.hold_report(public.user_reports) from public, anon, authenticated, service_role;
 revoke all on function private.keep_deleted_report() from public, anon, authenticated, service_role;
+revoke all on function public.report_hold_save(uuid) from public, anon, authenticated;
 revoke all on function public.report_hold_start(uuid) from public, anon, authenticated;
 revoke all on function public.report_hold_confirm(text[], uuid) from public, anon, authenticated;
 revoke all on function public.report_hold_due() from public, anon, authenticated;
 revoke all on function public.report_hold_end() from public, anon, authenticated;
+grant execute on function public.report_hold_save(uuid) to service_role;
 grant execute on function public.report_hold_start(uuid) to service_role;
 grant execute on function public.report_hold_confirm(text[], uuid) to service_role;
 grant execute on function public.report_hold_due() to service_role;
@@ -526,11 +658,18 @@ $$;
 -- of 20270117_guest_photos_kept_for_reports.sql and 20270114_leftover_guests.sql
 -- that create guest_photo_cleanup and leftover_guests again, then:
 --   drop trigger if exists user_reports_hold on public.user_reports;
+--   drop trigger if exists user_reports_id on public.user_reports;
+--   drop trigger if exists user_reports_wine_removed on public.user_reports;
 --   drop function if exists private.keep_deleted_report();
+--   drop function if exists private.new_report_id();
+--   drop function if exists private.note_removed_wine();
 --   drop function if exists private.hold_report(public.user_reports);
+--   drop function if exists public.report_hold_save(uuid);
 --   drop function if exists public.report_hold_start(uuid);
 --   drop function if exists public.report_hold_confirm(text[], uuid);
 --   drop function if exists public.report_hold_due();
 --   drop function if exists public.report_hold_end();
+--   drop function if exists private.report_hold_live_files();
 --   drop function if exists private.public_file(text);
 --   drop function if exists private.folder_owner(text);
+--   alter table public.user_reports drop column if exists wine_removed;
