@@ -39,6 +39,14 @@ Don't download, copy or forward it, and open it no more than you must. **Delete 
 
 1. Suspend the account (under "Do it").
 2. Straight away, hold its files as evidence, and take the ones concerned off their public address: "Hold evidence" below. Do this before you clear any text: the record it keeps is a copy of the rows as they are at that moment.
+   - **Check for a linked account.** Wines can move from a guest into an account, which copies their photos. In the SQL Editor:
+
+     ```sql
+     select guest_id, account_id from private.guest_photo_moves
+     where guest_id = 'ACCOUNT ID' or account_id = 'ACCOUNT ID';
+     ```
+
+     For each other ID it shows, look in Storage > `wine-photos` for the same photo under that ID: same wine folder, same file name. Don't open or preview it. Add it to both `extra` and `remove`, and run again.
 3. An hour later, run it again without `remove`. An open app can still upload for about an hour after the suspension.
    - **A new file stays public, and the run still answers `"ok": true`.** So check for new files yourself. In Storage, look in the folder named with the account ID in `avatars`, `wine-photos`, `share-cards` and `ai-scan-uploads`, and in the folders inside it, for anything added or changed since your first run. A file replaced under the same name, such as the profile photo, may keep its old added date, so go by the last modified date too. Don't open or preview a file.
    - To remove one from public view, run step 2 again with it in `remove`, written as its bucket, folders and file name. It is moved into `evidence`, not deleted.
