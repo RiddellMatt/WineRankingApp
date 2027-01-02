@@ -361,3 +361,18 @@ test('criterion 5: an answer without wines or a label is unreadable, and says wh
   const [menu, label] = await scanned({ data: { wines: [], label: {}, remaining: 3 } })
   assert.deepEqual([(menu as { wines: unknown }).wines, (label as { remaining: number }).remaining], [[], 3], 'no wines and an empty label are answers')
 })
+
+test('after a failed scan the count is read again, and the card waits only when it would say none are left', async () => {
+  const app = await open()
+  signedIn = { id: 'ann', is_anonymous: false }
+  // Read while the server held the scan; it has since released it.
+  app.setFreeScansLeft('ann', 0)
+  used = 4
+  await app.recountScans('ann')
+  assert.equal(app.freeScansLeft('ann'), 1)
+  // It stays counted: nothing is claimed.
+  app.setFreeScansLeft('ann', 0)
+  used = 5
+  await app.recountScans('ann')
+  assert.equal(app.freeScansLeft('ann'), 0)
+})

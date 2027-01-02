@@ -923,14 +923,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isOpen = (id: string | undefined) => id === userId && now.current.user?.id === userId
     let answer: Awaited<ReturnType<typeof verifyCodeOfGuest>>
     try {
-      answer = await verifyCodeOfGuest(email, code, isOpen)
+      answer = await verifyCodeOfGuest(userId, email, code, isOpen)
     } catch (err) {
       // Accepted, but this phone couldn't store the session: the same code again finds the account saved.
       console.error('Keeping the saved account failed:', err)
       noteTried({ email, unanswered: code })
       return { status: 'error', message: GUEST_FAILED }
     }
-    const { session: opened, error, otherAccount } = answer
+    const { session: opened, error, otherAccount, sent } = answer
     if (otherAccount) {
       // They left while it was being checked.
       if (!isOpen(userId)) return { status: 'error', message: GUEST_FAILED }
@@ -944,7 +944,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error || !opened) {
       const message = friendlyEmailCodeError(error)
       const wrong = message === RESET_CODE_FAILED
-      if (!wrong) noteTried({ email, unanswered: code })
+      // One that never left can't have been taken, and an earlier one may have been.
+      if (!wrong && sent) noteTried({ email, unanswered: code })
       if (!wrong || tried(email)?.unanswered !== code || !(await guestCodeWasTaken(userId))) return { status: 'error', message }
     }
     triedCode.current = null

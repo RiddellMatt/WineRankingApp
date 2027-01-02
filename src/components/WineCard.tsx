@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
+import { agreedCount } from '../lib/feedback'
 import { startGrowTransition } from '../lib/navMotion'
 import type { RankingPreference, Wine, WineFormPart } from '../types'
 import { compositeScore, isWineFavorite } from '../lib/ranking'
@@ -80,7 +81,8 @@ interface Props {
   rankingPreference: RankingPreference
   /** Opens the form, at its note or photos when one is named. False when it can't yet: the sheet stays. */
   onEdit: (at?: WineFormPart) => void | boolean
-  onDelete: () => void
+  /** Asks first (`askConfirm`). The returned promise settles after the answer. */
+  onDelete: () => void | Promise<void>
   onToggleFavorite?: () => void
   readOnly?: boolean
   onSaveToWishlist?: () => void
@@ -120,14 +122,14 @@ export function WineCard({
 }: Props) {
   // Details open in a sheet over the list (DESIGN.md, Navigation), so the
   // list keeps its place.
-  const [detailOpen, setDetailOpen] = useState(false)
+  const [detailOpen, setDetailOpen] = useState<false | 'grown' | 'plain'>(false)
   const cardRef = useRef<HTMLLIElement>(null)
 
   // The card grows into its detail sheet where View Transitions exist (iOS 18+);
   // elsewhere the sheet slides up as before.
   function openDetail() {
-    if (!startGrowTransition(cardRef.current, 'wine-open', () => flushSync(() => setDetailOpen(true)))) {
-      setDetailOpen(true)
+    if (!startGrowTransition(cardRef.current, 'wine-open', () => flushSync(() => setDetailOpen('grown')))) {
+      setDetailOpen('plain')
     }
   }
   // Pops the heart once when a wine becomes a favourite.
@@ -145,6 +147,7 @@ export function WineCard({
     createPortal(
       <WineDetailSheet
         wine={wine}
+        grown={detailOpen === 'grown'}
         rank={rank}
         score={score}
         unrated={unrated}
@@ -168,10 +171,7 @@ export function WineCard({
         onEdit={(at) => {
           if (onEdit(at) !== false) setDetailOpen(false)
         }}
-        onDelete={() => {
-          setDetailOpen(false)
-          onDelete()
-        }}
+        onDelete={onDelete}
       />,
       document.body,
     )
@@ -260,6 +260,8 @@ export function WineCard({
 
 interface DetailSheetProps {
   wine: Wine
+  /** The card grew into it, so it doesn't slide up as well. */
+  grown: boolean
   rank: number
   score: number
   unrated: boolean
@@ -275,7 +277,7 @@ interface DetailSheetProps {
   onGone?: () => void
   onClose: () => void
   onEdit: (at?: WineFormPart) => void
-  onDelete: () => void
+  onDelete: () => void | Promise<void>
 }
 
 /** "Red Nebbiolo from Piedmont, Italy": the type, grape and place as one line. */
@@ -404,6 +406,7 @@ function typicalHeading(basedOn: string) {
  */
 function WineDetailSheet({
   wine,
+  grown,
   rank,
   score,
   unrated,
@@ -433,9 +436,31 @@ function WineDetailSheet({
   gone.current = onGone
   useEffect(() => () => gone.current?.(), [])
 
+  // The sheet waits under the question, so Cancel comes back to it as it was
+  // (#1083). Removing the wine takes its card, and this sheet, away; after a yes
+  // that couldn't be carried out, the sheet closes and the message is on the cellar.
+  const deleteButton = useRef<HTMLButtonElement>(null)
+  const asking = useRef(false)
+  async function askDelete() {
+    if (asking.current) return
+    asking.current = true
+    const before = agreedCount()
+    try {
+      await onDelete()
+    } finally {
+      const kept = agreedCount() === before
+      // After the key or tap that answered: that Escape is not for this sheet too.
+      window.setTimeout(() => {
+        asking.current = false
+        if (kept) deleteButton.current?.focus({ preventScroll: true })
+        else if (deleteButton.current) void closeSheet(true)
+      })
+    }
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') void closeSheet()
+      if (e.key === 'Escape' && !asking.current) void closeSheet()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -459,6 +484,19 @@ function WineDetailSheet({
       <div
         ref={sheet.sheetRef}
         className="modal wine-detail-sheet"
+        // Here, not in a class on <html>: taken off while the sheet is open, the
+        // slide-up would start again (#1113). The stylesheet's slide-up also
+        // outranks the exit, and a sheet on its way out must not share its
+        // transition name with the next card tapped.
+        style={{
+          animation:
+            sheet.closing === 'slide'
+              ? 'sheet-slide-down var(--dur-base) var(--ease-out) forwards'
+              : grown
+                ? 'none'
+                : undefined,
+          viewTransitionName: sheet.closing ? 'none' : undefined,
+        }}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -554,9 +592,10 @@ function WineDetailSheet({
               <ShopForWine target={wine} wineName={wine.name} variant="row" />
               {/* Last, and away from everything else; deleting asks first. */}
               <button
+                ref={deleteButton}
                 type="button"
                 className="wine-detail-row wine-detail-delete"
-                onClick={onDelete}
+                onClick={() => void askDelete()}
                 aria-label={`Delete ${wine.name}`}
               >
                 <IconTrash />

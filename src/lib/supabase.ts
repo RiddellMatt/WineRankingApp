@@ -4,6 +4,7 @@ import { createNativeAuthStorage } from './capacitorAuthStorage'
 import { createJwtFutureRetryFetch } from './jwtFutureRetry'
 import { createSavedSession } from './savedSession'
 import { getSupabaseEnv, looksLikePlaceholderConfig } from './supabaseConfig'
+import { SAVE_WAIT_MS, withTimeLimit } from './timeLimit'
 
 const { url, anonKey } = getSupabaseEnv()
 
@@ -66,15 +67,34 @@ const onlyThisGuest = (send: typeof fetch): typeof fetch => async (input, init) 
   return new Response(JSON.stringify({ code: OTHER_ACCOUNT, error_code: OTHER_ACCOUNT, message: 'Not the account that asked' }), { status: 409, headers: { 'content-type': 'application/json' } })
 }
 
+/** Whether this is the code for the open guest's own request (`20270119_own_email_code.sql`). Throws without an answer. */
+async function isOwnCode(code: string): Promise<boolean> {
+  const { data, error } = await withTimeLimit(SAVE_WAIT_MS, async (signal) => getSupabase().rpc('is_my_email_code', { code }).abortSignal(signal))
+  if (error) throw error
+  if (typeof data !== 'boolean') throw new Error('No answer about the code')
+  return data
+}
+
 /**
- * Sends a guest's code. `isOpen` is asked again when the answer arrives. `otherAccount`: the code was accepted,
+ * Sends a guest's code, once it is checked against their own request (#1136). Without a clear yes it isn't sent:
+ * `sent` is false then. `isOpen` is asked again when each answer arrives. `otherAccount`: the code was accepted,
  * but not for them, and nothing on this phone has changed.
  */
-export async function verifyCodeOfGuest(email: string, token: string, isOpen: (id: string | undefined) => boolean) {
+export async function verifyCodeOfGuest(guest: string, email: string, token: string, isOpen: (id: string | undefined) => boolean) {
+  const unsent = (error: { message: string; code?: string } | null) => ({ session: null, error, otherAccount: false, sent: false })
+  try {
+    // A refusal reads as the server's own for a wrong code.
+    if (!(await isOwnCode(token))) return unsent({ code: 'otp_expired', message: 'Token has expired or is invalid' })
+  } catch (error) {
+    console.error('Checking the code failed:', error)
+    return unsent(error as { message: string })
+  }
+  // They left while it was being checked.
+  if (!isOpen(guest)) return unsent(null)
   savingGuests.add(isOpen)
   try {
     const { data, error } = await getSupabase().auth.verifyOtp({ email, token, type: 'email_change' })
-    return { session: data.session, error, otherAccount: error?.code === OTHER_ACCOUNT }
+    return { session: data.session, error, otherAccount: error?.code === OTHER_ACCOUNT, sent: true }
   } finally {
     savingGuests.delete(isOpen)
   }

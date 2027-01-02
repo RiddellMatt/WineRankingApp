@@ -518,15 +518,18 @@ async function plainSheets(options, where) {
       await closes(page, 'More', `${where}: ${what}`)
     }
 
-    // A question counts the tap as its Cancel.
+    // A question counts the tap as its Cancel, and the wine it was about stays open (#1083).
     await tapTab(page, 'Cellar')
     const wines = await savedCopy(page)
     await button(page, 'Photo One, show details').click()
+    await page.locator('.wine-detail-sheet').waitFor()
+    const details = await seen(page)
     await page.getByRole('button', { name: 'Delete Photo One' }).click()
     await question(page).waitFor()
     await tapTab(page, 'Stats')
     await question(page).waitFor({ state: 'detached' })
-    assert.deepEqual(await seen(page), at('Cellar'), `${where}: a question`)
+    assert.deepEqual(await seen(page), details, `${where}: a question`)
+    assert.equal(await page.locator('.wine-detail-sheet').count(), 1, `${where}: a question`)
     assert.equal(await savedCopy(page), wines, `${where}: nothing deleted`)
   })
 
