@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict'
 import { after, beforeEach, type TestContext } from 'node:test'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { createServer } from 'vite'
@@ -24,9 +24,11 @@ const { test, startPart } = testParts('auth-sign-out')
 const KEY = 'sb-fakeproj-auth-token'
 const APP_ONLY = { status: 'error', message: 'Google and Apple sign-in work in the Decanti app.' }
 const jwt = (exp: number, who: string) => ['{"alg":"HS256"}', JSON.stringify({ exp, sub: who }), 'sig'].map((part) => Buffer.from(part).toString('base64url')).join('.')
+let sessionsGiven = 0
+/** Each has its own refresh token: Supabase never gives one out twice, and the app relies on that. */
 const session = (expiresIn: number, who: string) => {
   const expires_at = Math.floor(Date.now() / 1000) + expiresIn
-  return { access_token: jwt(expires_at, who), refresh_token: `${who}-token`, token_type: 'bearer', expires_in: 3600, expires_at, user: { id: who, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '' } }
+  return { access_token: jwt(expires_at, who), refresh_token: `${who}-token-${++sessionsGiven}`, token_type: 'bearer', expires_in: 3600, expires_at, user: { id: who, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '' } }
 }
 
 const store = new Map<string, string>()
@@ -208,11 +210,12 @@ test('a signed-out refresh token is never sent, and a reply already on its way i
   let calls = 0
   // Only the first request is held back, so one that shouldn't be sent fails the test instead of hanging it.
   const keeping = saved.keepingFetch(async () => (calls++ === 0 ? reply.answer() : Response.json(session(3600, 'renewed'))))
-  const refresh = () => keeping('https://fakeproj.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: 'leaving-token' }) })
+  const leaving = session(-3600, 'leaving')
+  const refresh = () => keeping('https://fakeproj.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: leaving.refresh_token }) })
   const refused = async (response: Response) => assert.deepEqual([response.status, (await response.json()).code], [400, 'refresh_token_not_found'])
 
   const onItsWay = refresh()
-  store.set(KEY, JSON.stringify(session(-3600, 'leaving')))
+  store.set(KEY, JSON.stringify(leaving))
   const quiet = { initialize: async () => {}, signOut: async () => ({ error: null }) }
   const server = { refreshSession: async () => ({ data: { session: null } }), admin: { signOut: async () => {} } }
   await saved.end(quiet as never, () => server as never)
@@ -303,19 +306,23 @@ test('a sign-out still finishing leaves the next account alone, on the phone and
   assert.deepEqual([await saved.exists(), calls], [true, ['server local']])
 })
 
+/** A phone's storage: Preferences answers calls one at a time, in order. */
+function phoneStorage(saved: object) {
+  const disk = new Map([[KEY, JSON.stringify(saved)]])
+  let queue = Promise.resolve()
+  const call = <T>(run: () => T) => {
+    const done = queue.then(() => later(1)).then(run)
+    queue = done.then(() => {})
+    return done
+  }
+  return { disk, storage: { getItem: (k: string) => call(() => disk.get(k) ?? null), setItem: (k: string, v: string) => call(() => void disk.set(k, v)), removeItem: (k: string) => call(() => void disk.delete(k)) } }
+}
+
 test('on a phone, where storage takes a moment, a refresh being saved during the sign-out is undone (#428)', async () => {
   // A logout that is never answered must not leave the session on the phone until it gives up.
   const logouts = { answered: () => new Response(null, { status: 204 }), unanswered: () => new Promise<Response>(() => {}) }
-  // Preferences answers calls one at a time, in order.
   for (const [logout, answer] of Object.entries(logouts)) for (let delay = 0; delay < 14; delay++) {
-    const disk = new Map([[KEY, JSON.stringify(session(-3600, 'leaving'))]])
-    let queue = Promise.resolve()
-    const call = <T>(run: () => T) => {
-      const done = queue.then(() => later(1)).then(run)
-      queue = done.then(() => {})
-      return done
-    }
-    const storage = { getItem: (k: string) => call(() => disk.get(k) ?? null), setItem: (k: string, v: string) => call(() => void disk.set(k, v)), removeItem: (k: string) => call(() => void disk.delete(k)) }
+    const { disk, storage } = phoneStorage(session(-3600, 'leaving'))
     const saved = createSavedSession(() => storage, KEY)
     const server = async (input: RequestInfo | URL) => (String(input).includes('/token') ? Response.json(session(3600, 'renewed')) : answer())
     const make = (keep: boolean) => createClient('https://fakeproj.supabase.co', 'eyJ', { auth: { storageKey: keep ? KEY : `${KEY}-spare`, autoRefreshToken: false, detectSessionInUrl: false, persistSession: keep, ...(keep ? { storage } : {}) }, global: { fetch: keep ? saved.keepingFetch(server) : server } }).auth
@@ -328,6 +335,29 @@ test('on a phone, where storage takes a moment, a refresh being saved during the
     await saved.end(auth, () => make(false))
     await later(60)
     assert.deepEqual([disk.has(KEY), open], [false, null], `signed out ${delay}ms into the refresh, logout ${logout}`)
+  }
+})
+
+test("another account's sign-in stays, whenever a renewal or change of the one before it ends (#1161)", async () => {
+  const sent = { renewal: (auth: SupabaseClient['auth']) => auth.getSession(), change: (auth: SupabaseClient['auth']) => auth.updateUser({ data: { a: 1 } }) }
+  for (const [kind, send] of Object.entries(sent)) for (let delay = 0; delay < 21; delay++) {
+    const { disk, storage } = phoneStorage(session(kind === 'renewal' ? -3600 : 3600, 'before'))
+    const saved = createSavedSession(() => storage, KEY)
+    const old = held()
+    const server = async (input: RequestInfo | URL) => (String(input).includes('/verify') ? Response.json(session(3600, 'next')) : old.answer())
+    const auth = createClient('https://fakeproj.supabase.co', 'eyJ', { auth: { storageKey: KEY, autoRefreshToken: false, detectSessionInUrl: false, storage: saved.keepingStorage(storage) }, global: { fetch: saved.keepingFetch(server) } }).auth
+    let open: string | undefined
+    auth.onAuthStateChange((_, next) => { if (next && !saved.isReplaced(next)) open = next.user.id })
+    // As the app does when it starts.
+    await saved.account()
+    void send(auth)
+    await later(20)
+    // The sign-in lands before, during and after the old one's save.
+    setTimeout(() => old.send(Response.json(kind === 'renewal' ? session(3600, 'before') : session(3600, 'before').user)), 7)
+    await later(delay)
+    assert.equal((await auth.verifyOtp({ token_hash: 'abc', type: 'recovery' })).error, null)
+    await later(40)
+    assert.deepEqual([JSON.parse(disk.get(KEY)!).user.id, open], ['next', 'next'], `signed in ${delay - 7}ms after the answer to the ${kind}`)
   }
 })
 

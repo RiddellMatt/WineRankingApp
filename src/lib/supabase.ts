@@ -145,8 +145,8 @@ export const getSavedAccount = savedSession.account
 /** Whether the person signed out of this session on this phone. */
 export const wasSignedOut = savedSession.wasEnded
 
-/** Whether this is a guest's session from before they saved the account, so it must not open the app again. */
-export const fromBeforeSave = savedSession.fromBeforeSave
+/** Whether this session is from before the guest saved the account, or another account signed in: it must not open the app again. */
+export const isReplaced = savedSession.isReplaced
 
 /** A connection check ended: whether the server answered it. */
 export const heardFromServer = savedSession.heardFromServer
