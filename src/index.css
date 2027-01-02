@@ -5023,8 +5023,15 @@ html.native-ios .google .oauth-logo {
   scroll-margin-bottom: max(1rem, var(--safe-bottom));
 }
 
-.auth-notice:empty {
+/* A file another app shared, waiting for a sign-in (#940): a line above the ways in, so it covers none of them. */
+.auth-notice:empty,
+.auth-shared-file:empty {
   position: absolute;
+}
+
+/* So large text doesn't leave one word on the last line. */
+.auth-shared-file p {
+  text-wrap: balance;
 }
 
 /* The way out of a saved account that won't come back (#452), under that message. */
@@ -12329,12 +12336,6 @@ html.holds-offline-room .auth-welcome {
   scroll-padding-bottom: calc(var(--offline-room) + 0.5rem + var(--keyboard-inset, 0px));
 }
 
-/* On the choices, a toast covers the logo instead of the buttons: one of them may be what it says to tap (#940). */
-html:has(.auth-choices) .toast-region {
-  top: calc(var(--safe-top) + 0.5rem);
-  bottom: auto;
-}
-
 /* Offline on the welcome screen (#412). There is no tab bar, so the banner sits
    at the bottom edge and the screen ends above it. The choices never need a
    scroll: the logo gives up its height first, then the gaps. */
@@ -12357,7 +12358,7 @@ html.is-offline:has(.auth-welcome) .offline-banner + .toast-region {
   bottom: calc(max(0.75rem, var(--safe-bottom)) + var(--offline-banner-height, 2.6rem) + 0.5rem);
 }
 
-/* The same while offline, where the rule above puts it at the bottom. */
+/* On the choices, a toast covers the logo instead of the buttons. */
 html.is-offline:has(.auth-choices) .offline-banner + .toast-region {
   top: calc(var(--safe-top) + 0.5rem);
   bottom: auto;
@@ -12381,8 +12382,8 @@ html.holds-offline-room .auth-choices {
   --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 17rem);
 }
 
-html.is-offline .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty))),
-html.holds-offline-room .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty))) {
+html.is-offline .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty), .auth-shared-file:not(:empty))),
+html.holds-offline-room .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty), .auth-shared-file:not(:empty))) {
   --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 22rem);
 }
 

@@ -2,15 +2,20 @@ import assert from 'node:assert/strict'
 import { confirmEmail } from '../confirmEmail.mjs'
 import { finishSignIn, openPaywall, shareFile, sharedCopies } from '../index.mjs'
 import {
-  closePro, comeBack, fillEmail, gate, goProFromImport, importFile, importSheet, importTitle, later, openEditProfile, openSaveSheet, pickImport,
-  saveSheet, signIn, submit, tap, typeWine, versionFile, WAYS_IN, withApp, withImport,
+  closePro, comeBack, DEAD, fillEmail, gate, goProFromImport, importFile, importSheet, importTitle, later, openEditProfile, openSaveSheet, pickImport,
+  renewing, reopenLater, saveSheet, signIn, signOut, submit, tap, typeWine, versionFile, WAYS_IN, withApp, withImport,
 } from '../check-helpers.mjs'
 
 export const name = 'a shared file waits for whatever is open, a form above all, then opens; an open import takes it or asks which file to keep (#940)'
 
 const BUSY = 'Your file will open when you finish here.'
 const SIGNED_OUT = "Your file is ready. Sign in or tap Try it first, and we'll open it."
-const said = (page, words) => page.locator('.toast', { hasText: words }).waitFor()
+/** Signed out it is a line on the screen; in the app, a toast. */
+const said = (page, words) => page.locator(words === SIGNED_OUT ? '.auth-shared-file' : '.toast', { hasText: words }).waitFor()
+/** Stands for anything open: it stays through a sign-out, which a form of the app's own can't. */
+const holdOpen = (page) => page.evaluate(() => { const mark = Object.assign(document.createElement('div'), { id: 'held-open' }); mark.setAttribute('data-unsaved', ''); document.body.append(mark) })
+const letGo = (page) => page.evaluate(() => document.getElementById('held-open').remove())
+const offerOf = (page) => page.getByRole('dialog', { name: 'Bring your wines with you?' })
 const question = (page) => page.getByRole('alertdialog', { name: 'Use the new file?' })
 const tab = (page, n) => page.locator('.tabs-dock button').nth(n).click()
 const file = (wines, title) => ({ ...importFile(wines, title), name: `${wines}.csv` })
@@ -217,6 +222,79 @@ async function signedOut() {
   })
 }
 
+/** From "Save your account" to an account that exists already: the offer comes first, when its cellar does. */
+async function guestSignsIn() {
+  let slow = false
+  const routes = { 'GET /rest/v1/wines': () => (slow ? later(1800) : undefined) }
+  await withApp({ account: 'guest', phone: 'ios', emailAccount: 'pro', routes }, async (page) => {
+    await openSaveSheet(page)
+    await saveSheet(page).getByRole('button', { name: 'Continue with email' }).click()
+    await saveSheet(page).getByRole('button', { name: 'Already have an account? Sign in' }).click()
+    await waits(page, 'saving the account')
+    await saveSheet(page).locator('[name="email"]').fill('second@example.com')
+    await saveSheet(page).locator('[name="password"]').fill('not-a-secret')
+    slow = true
+    await saveSheet(page).locator('.auth-submit').click()
+    await offerOf(page).waitFor({ timeout: 15_000 })
+    await later(1200)
+    assert.equal(await importSheet(page).count(), 0, 'the import opened behind "Bring your wines with you?"')
+    await offerOf(page).getByRole('button', { name: 'Not now' }).click()
+    await opens(page, 'answering the offer')
+  })
+  // Saved where it is, it is the same account.
+  await withApp({ account: 'guest', phone: 'ios' }, async (page) => {
+    await openSaveSheet(page)
+    await waits(page, 'saving with Google')
+    await saveSheet(page).getByRole('button', { name: 'Continue with Google' }).click()
+    await page.waitForFunction(() => window.harnessPhone.opened.length === 1)
+    await finishSignIn(page)
+    await opens(page, 'a saved account')
+  })
+}
+
+/** A file still waiting when a session ends was for whoever was in: nobody after them hears of it. */
+async function sessionEnds() {
+  const gone = async (page, where) => {
+    await page.locator('.auth-choices').waitFor({ timeout: 15_000 })
+    await later(900)
+    assert.equal(await page.locator('.auth-shared-file').innerText(), '', `${where}: the next person is told of it`)
+    assert.deepEqual(await sharedCopies(page), [], where)
+  }
+  const nothingOpens = async (page, where) => {
+    await later(1500)
+    assert.equal(await importSheet(page).count(), 0, `${where}: the file opened for the next person`)
+  }
+
+  // Signing out.
+  await withApp({ account: 'pro', phone: 'ios', emailAccount: 'pro' }, async (page) => {
+    await holdOpen(page)
+    await waits(page, 'before signing out')
+    await signOut(page)
+    await gone(page, 'signed out')
+    await letGo(page)
+    await signIn(page)
+    await nothingOpens(page, 'after signing out')
+  })
+
+  // A guest the server ends, with a wine half typed.
+  let dead = false
+  await withApp({ account: 'guest', phone: 'ios', emailAccount: 'pro', routes: renewing(() => (dead ? DEAD : undefined)) }, async (page) => {
+    await reopenLater(page)
+    await typeWine(page, 'Half typed')
+    await waits(page, 'before the session ends')
+    dead = true
+    await page.context().setOffline(false)
+    await page.waitForFunction(() => !Object.keys(localStorage).some((name) => name.endsWith('-auth-token')), undefined, { timeout: 60_000 })
+    await later(1500)
+    await page.locator('.wine-form-backdrop').getByRole('button', { name: /^(Close|Cancel)$/ }).first().click()
+    await gone(page, 'a guest ended by the server')
+    await signIn(page)
+    await offerOf(page).or(page.locator('.import-sheet')).first().waitFor({ timeout: 2000 }).catch(() => {})
+    if (await offerOf(page).count()) await offerOf(page).getByRole('button', { name: 'Not now' }).click()
+    await nothingOpens(page, 'after a guest ended')
+  })
+}
+
 async function tooOld() {
   const server = versionFile()
   server.allow()
@@ -314,6 +392,8 @@ async function onTheImport() {
 export const check = async () => {
   await overPlaces()
   await signedOut()
+  await guestSignsIn()
+  await sessionEnds()
   await tooOld()
   await onTheImport()
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { dismissToast, LONG_TOAST_MS, showToast } from './feedback'
+import { dismissToast, showToast } from './feedback'
 import { isTextField } from './keyboardInset'
 import { onSharedFile, SHARED_FILE_WORDS, waitingSharedFile, type AppMoment, type SharedFile } from './sharedFile'
 
@@ -61,12 +61,9 @@ let said: { file: number; toast: number } | null = null
 
 /** Tells the person the file waits, once for each file. */
 export function saySharedFileWaits(shared: SharedFile): void {
-  if (said?.file === shared.id) return
-  // The welcome screen, or a sign-in form with "Try it first" under it.
-  const toast = document.querySelector('.auth-guest')
-    ? showToast(SHARED_FILE_WORDS.signedOut, 'info', LONG_TOAST_MS)
-    : showToast(SHARED_FILE_WORDS.busy)
-  said = { file: shared.id, toast }
+  // The welcome screen and its email step say it themselves, for as long as it waits (AuthScreen.tsx).
+  if (said?.file === shared.id || document.querySelector('.auth-shared-file')) return
+  said = { file: shared.id, toast: showToast(SHARED_FILE_WORDS.busy) }
 }
 
 /** It is open now, or gone: what was said about it isn't true any more. */
