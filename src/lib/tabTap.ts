@@ -18,6 +18,8 @@ export interface TabTapRule {
   unsaved?: () => boolean
   /** The question's title, when it isn't about changes in general. */
   discardTitle?: string
+  /** What the question says under it, when that isn't about something entered. */
+  discardMessage?: () => string
   /** Another sheet was opened from this one and goes back to it: the tap closes only what is on top. */
   covered?: () => boolean
   /** A question waiting for an answer: the tap counts as its Cancel, which `close` gives. */
@@ -25,12 +27,13 @@ export interface TabTapRule {
 }
 
 export const DISCARD_CHANGES = 'Discard your changes?'
+export const ENTERED_NOT_SAVED = "What you've entered won't be saved."
 
-/** Asked before a sheet with unsaved text closes, by a drag or a tab tap. */
-export function askDiscard(title = DISCARD_CHANGES): Promise<boolean> {
+/** Asked before anything the person does closes a form with something entered (#696). */
+export function askDiscard(title = DISCARD_CHANGES, message = ENTERED_NOT_SAVED): Promise<boolean> {
   return askConfirm({
     title,
-    message: "What you've entered won't be saved.",
+    message,
     confirmLabel: 'Discard',
     cancelLabel: 'Keep editing',
     destructive: true,
@@ -130,7 +133,8 @@ export function handleTabTap({ isCurrent, go, stay }: TabTap): void {
     return
   }
   stay()
-  void askDiscard(typed.length === 1 ? typed[0].discardTitle : undefined).then((discard) => {
+  const only = typed.length === 1 ? typed[0] : undefined
+  void askDiscard(only?.discardTitle, only?.discardMessage?.()).then((discard) => {
     if (discard && !anyBusy()) leave()
   })
 }

@@ -91,7 +91,7 @@ import { FormRow } from './FormRow'
 import { fieldProblem } from '../lib/fieldProblem'
 import type { OneUsePhoto } from '../lib/oneUsePhoto'
 import { showInScrollBox, showWhileOpening } from '../lib/showInScrollBox'
-import { askDiscard, DISCARD_CHANGES, useTabTap } from '../lib/tabTap'
+import { askDiscard, DISCARD_CHANGES, ENTERED_NOT_SAVED, useTabTap } from '../lib/tabTap'
 import { hasUnsavedWine, type WineFormInput } from '../lib/unsavedWine'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
@@ -319,7 +319,7 @@ export function WineForm({
     onClose()
   }
 
-  /** Fields holding text the form can't see yet: a place or region not chosen, a tag not added. */
+  /** Fields holding something the form can't see yet: a place or region not chosen, a tag not added, a photo still being added. */
   const draftsRef = useRef(new Set<string>())
   const noteDraft = (field: string) => (typed: boolean) => {
     if (typed) draftsRef.current.add(field)
@@ -327,15 +327,30 @@ export function WineForm({
   }
 
   const input: WineFormInput = {
-    name, winery, vintage, type, varietal, region, glassPrice, bottlePrice, purchasedAt, notes, tastingTags, ratingEnjoyment, ratingValue,
+    // A guess follows the name, grape and region by itself.
+    name, winery, vintage, type: typeTouched ? type : null, varietal, region, glassPrice, bottlePrice, purchasedAt, notes, tastingTags, ratingEnjoyment, ratingValue,
     triedOn, pours, photos, withFriendIds,
     taste: tasteTouched ? taste : null,
     comparedWithIds: Object.keys(nightPicks),
   }
   const [opened] = useState(input)
-  // Something closing would throw away: any change since it opened, or a scanned wine not saved yet.
-  const hasUnsavedInput = () => fromScan || draftsRef.current.size > 0 || hasUnsavedWine(opened, input)
+  /** The wine as a label scan filled it in, when nothing was entered before. */
+  const asReadRef = useRef<WineFormInput | null>(null)
+  const readRef = useRef(false)
+  useLayoutEffect(() => {
+    if (!readRef.current) return
+    readRef.current = false
+    asReadRef.current = input
+  })
+  const hasEntered = () => draftsRef.current.size > 0 || hasUnsavedWine(asReadRef.current ?? opened, input)
+  // As it is now: a scan answers long after the render that started it.
+  const hasEnteredRef = useRef(hasEntered)
+  hasEnteredRef.current = hasEntered
+  // Something closing would throw away: any change, or a scanned wine not saved yet.
+  const hasUnsavedInput = () => fromScan || asReadRef.current !== null || hasEntered()
   const discardTitle = editingExisting ? DISCARD_CHANGES : 'Discard this wine?'
+  const discardMessage = () =>
+    hasEntered() ? ENTERED_NOT_SAVED : `This wine isn't in your ${wishlistForm ? 'wishlist' : 'cellar'} yet.`
 
   // A save is out: one at a time, and the form stays put so a refusal can be said on it.
   const sendingRef = useRef(false)
@@ -347,8 +362,9 @@ export function WineForm({
     locked: saving,
     canClose: async () =>
       !sendingRef.current &&
-      (!hasUnsavedInput() || askDiscard(discardTitle)),
+      (!hasUnsavedInput() || askDiscard(discardTitle, discardMessage())),
   })
+  const closeSheet = sheet.close
   useTabTap({
     close: finishClose,
     slideClose: () => void sheet.close(true),
@@ -356,6 +372,7 @@ export function WineForm({
     busy: () => sendingRef.current || scanState === 'scanning',
     unsaved: () => !sheet.closing && hasUnsavedInput(),
     discardTitle,
+    discardMessage,
   })
 
   useEffect(() => {
@@ -578,14 +595,11 @@ export function WineForm({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || sendingRef.current) return
-      dismissKeyboard()
-      releaseKeyboardFrameSoon()
-      onClose()
+      if (e.key === 'Escape') void closeSheet()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [closeSheet])
 
   useEffect(() => {
     if (typeTouched) return
@@ -649,6 +663,7 @@ export function WineForm({
       setScanSummary("Couldn't read anything useful — try a straighter, closer photo in good light.")
     } else {
       setScanState('done')
+      readRef.current = !hasEnteredRef.current()
       showReadWine(unsure, Boolean(scan.name || name.trim()))
       // The form stays at the top, on the wine that was read (#951).
       setScanSummary(
@@ -1234,12 +1249,7 @@ export function WineForm({
               <p className="modal-destination-hint">{destinationHint}</p>
             )}
           </div>
-          <CloseButton
-            onClick={() => {
-              if (!sendingRef.current) void sheet.close(true)
-            }}
-            disabled={saving}
-          />
+          <CloseButton onClick={() => void sheet.close()} disabled={saving} />
         </div>
 
         <div
@@ -1544,7 +1554,7 @@ export function WineForm({
           )}
           {showPhotos && (
             <div ref={openAt === 'photos' ? openAtRef : undefined}>
-              <WinePhotoField photos={photos} onChange={setPhotos} />
+              <WinePhotoField photos={photos} onChange={setPhotos} onDraft={noteDraft('photo')} />
             </div>
           )}
           {(!showNote || (!wishlistForm && !showPhotos)) && (

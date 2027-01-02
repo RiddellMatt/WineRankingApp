@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useTabTap } from '../lib/tabTap'
+import { askDiscard, useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { REPORT_REASONS, submitReport, type ReportReason } from '../lib/reportsDb'
@@ -19,12 +19,14 @@ export function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
-  useTabTap({
-    close: onClose,
-    slideClose: exit.close,
-    busy: () => busy,
-    unsaved: () => !exit.closingClass && !sent && note.trim() !== '',
-  })
+  const unsaved = () => !exit.closingClass && !sent && note.trim() !== ''
+  useTabTap({ close: onClose, slideClose: exit.close, busy: () => busy, unsaved })
+
+  /** Close, Cancel, Done or a tap outside. */
+  async function leave() {
+    if (busy || (unsaved() && !(await askDiscard()))) return
+    exit.close()
+  }
 
   useEffect(() => lockAppScroll(), [])
 
@@ -50,18 +52,18 @@ export function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props
     <div
       className={`modal-backdrop${exit.closingClass}`}
       role="presentation"
-      onClick={(event) => event.target === event.currentTarget && exit.close()}
+      onClick={(event) => event.target === event.currentTarget && void leave()}
     >
       <div className="modal report-sheet" role="dialog" aria-labelledby="report-sheet-title">
         <div className="modal-header">
           <h2 id="report-sheet-title">Report {targetName}</h2>
-          <CloseButton onClick={exit.close} />
+          <CloseButton onClick={() => void leave()} disabled={busy} />
         </div>
         {sent ? (
           <>
             <p>Thanks. We’ll review this report.</p>
             <div className="modal-actions">
-              <button type="button" className="btn primary" onClick={exit.close}>
+              <button type="button" className="btn primary" onClick={() => void leave()}>
                 Done
               </button>
             </div>
@@ -97,7 +99,7 @@ export function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props
             </label>
             {error && <p className="form-error">{error}</p>}
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={exit.close} disabled={busy}>
+              <button type="button" className="btn ghost" onClick={() => void leave()} disabled={busy}>
                 Cancel
               </button>
               <button type="submit" className="btn primary" disabled={busy || !reason}>

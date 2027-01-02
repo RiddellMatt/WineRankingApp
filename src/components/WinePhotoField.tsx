@@ -1,17 +1,22 @@
 import { useRef, useState } from 'react'
+import { useTypedDraft } from '../lib/tabTap'
 import { fileToWinePhoto } from '../lib/winePhotos'
 import { MAX_WINE_PHOTOS } from '../lib/wineMoments'
 
 export function WinePhotoField({
   photos,
   onChange,
+  onDraft,
 }: {
   photos: string[]
   onChange: (next: string[]) => void
+  /** A picked photo is still "Adding…", so it isn't in `photos` yet. */
+  onDraft?: (adding: boolean) => void
 }) {
   const cameraRef = useRef<HTMLInputElement>(null)
   const libraryRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
+  useTypedDraft(busy, onDraft)
   const [error, setError] = useState('')
   const remaining = MAX_WINE_PHOTOS - photos.length
 

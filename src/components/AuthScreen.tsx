@@ -23,7 +23,7 @@ import { ProviderButton, type SignInProvider } from './ProviderButton'
 import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
 import { RESET_CODE_LENGTH } from '../lib/passwordReset'
 import { MIN_PASSWORD_LENGTH } from '../lib/passwordRule'
-import { useTabTap } from '../lib/tabTap'
+import { askDiscard, useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import {
   clearRememberedReferralCode,
@@ -645,16 +645,21 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const canGoBack = phone && emailOpen && !save && !normalizeReferralCode(referralCode)
 
   // The save sheet slides down when closed by hand, and drags down to close.
-  const saveSheet = useSheetDismiss({ onClose: () => save?.onClose(), locked: busy || codeStatus === 'checking' })
+  const working = busy || resending || codeStatus === 'checking'
+  // On the code screen everything has been sent, and a card leads back to it.
+  const unsent = () => !confirmingEmail && [displayName, email, password, code].some((text) => text !== '')
+  const saveSheet = useSheetDismiss({
+    onClose: () => save?.onClose(),
+    locked: working,
+    canClose: async () => !working && (!unsent() || askDiscard()),
+  })
   useTabTap(
     save
       ? {
           close: save.onClose,
           slideClose: () => void saveSheet.close(true),
-          busy: () => busy || resending || codeStatus === 'checking',
-          // On the code screen everything has been sent, and a card leads back to it.
-          unsaved: () =>
-            !saveSheet.closing && !confirmingEmail && [displayName, email, password, code].some((text) => text !== ''),
+          busy: () => working,
+          unsaved: () => !saveSheet.closing && unsent(),
         }
       : null,
   )
@@ -677,7 +682,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
         <div
           className="auth-save-scrim"
           aria-hidden="true"
-          onClick={busy ? undefined : () => void saveSheet.close()}
+          onClick={() => void saveSheet.close()}
         />
       )}
       <div className="auth-card" ref={save ? saveSheet.sheetRef : undefined}>
@@ -686,7 +691,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           <div className="auth-save-pinned">
             <div className="auth-save-header" {...saveSheet.dragHandleProps}>
               <span className="auth-save-grabber" aria-hidden="true" />
-              <CloseButton onClick={() => void saveSheet.close()} disabled={busy} />
+              <CloseButton onClick={() => void saveSheet.close()} disabled={working} />
             </div>
             <h1 id="auth-save-title">Save your account</h1>
           </div>
@@ -1036,7 +1041,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             <button
               type="button"
               className="link-btn auth-not-now"
-              disabled={busy}
+              disabled={working}
               onClick={() => void saveSheet.close()}
             >
               Not now

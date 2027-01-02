@@ -79,6 +79,8 @@ appId: com.northline.decanti
     timeout: 3000
 - takeScreenshot: asked-wishlist
 - tapOn: "Close"
+# A scanned wine that isn't saved asks first (#696).
+- tapOn: "Discard"
 - extendedWaitUntil:
     notVisible: "To your want-to-try list"
     timeout: 10000

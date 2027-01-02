@@ -35,12 +35,12 @@ async function ignores(page, tab, where) {
 
 const question = (page) => page.getByRole('alertdialog')
 /** Asks before closing; "Keep editing" leaves it all as it was, "Discard" goes to the tab. */
-async function asks(page, tab, title, typed, where) {
+async function asks(page, tab, title, typed, where, message = "What you've entered won't be saved.") {
   const before = await seen(page)
   const words = await typed()
   await tapTab(page, tab)
   await question(page).waitFor({ timeout: 4000 }).catch(() => assert.fail(`${where}: it didn't ask`))
-  assert.deepEqual([await question(page).getByRole('heading').innerText(), await question(page).locator('p').innerText()], [title, "What you've entered won't be saved."], where)
+  assert.deepEqual([await question(page).getByRole('heading').innerText(), await question(page).locator('p').innerText()], [title, message], where)
   assert.deepEqual(await question(page).getByRole('button').allInnerTexts(), ['Discard', 'Keep editing'], where)
   const asking = await seen(page)
   assert.deepEqual([asking.tab, asking.bar], [before.tab, before.tab], `${where}: while it asks`)
@@ -388,7 +388,7 @@ async function formScans(options, where) {
     await scanMenuPhoto(page, 'menu')
     await button(page, /^Add to cellar/).click()
     await page.locator('.wine-form-modal').waitFor()
-    await asks(page, 'Cellar', 'Discard this wine?', values(page, '.wine-form-modal'), `${where}: a wine from a menu scan`)
+    await asks(page, 'Cellar', 'Discard this wine?', values(page, '.wine-form-modal'), `${where}: a wine from a menu scan`, "This wine isn't in your cellar yet.")
   })
 }
 
@@ -421,6 +421,12 @@ async function saveAccount(options, where) {
     await sheet.getByRole('heading', { name: 'Enter the code' }).waitFor()
     await shot(page, 'code-sent', where)
     await closes(page, 'Stats', `${where}: save your account, sent`)
+
+    // Back in its form, what is typed there counts again (#700).
+    await open()
+    await sheet.getByRole('button', { name: 'Use a different email' }).click()
+    await sheet.locator('input[name=email]').fill('another@example.com')
+    await asks(page, 'Stats', 'Discard your changes?', values(page, '.auth-form'), `${where}: save your account, another email after the code was sent`)
   })
 }
 

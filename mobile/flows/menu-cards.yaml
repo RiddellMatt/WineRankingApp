@@ -140,6 +140,8 @@ appId: com.northline.decanti
     visible: "To your want-to-try list"
     timeout: 15000
 - tapOn: "Close"
+# A scanned wine that isn't saved asks first (#696).
+- tapOn: "Discard"
 - extendedWaitUntil:
     notVisible: "To your want-to-try list"
     timeout: 10000
