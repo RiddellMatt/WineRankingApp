@@ -304,7 +304,7 @@ const scan = (picture) => async (page) => {
   if (!picture) return void (await photos.waitFor())
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(photos)])
   await chooser.setFiles({ name: 'IMG_0007.jpeg', mimeType: 'image/jpeg', buffer: picture })
-  await page.locator('.menu-results, .scan-failed, .menu-scan-status [role=alert]').first().waitFor()
+  await page.locator('.menu-results, .scan-failed-card, .menu-scan-status [role=alert]').first().waitFor()
 }
 
 /** Leaves the results for a tab whose code is still coming. */
@@ -800,6 +800,8 @@ const CASES = [
   { ...FIRST_WINE, name: 'the camera button is under the tab bar', css: '.finder-shutter{transform:translateY(300px)}', fails: 'add-tab-fits', logsFail: true },
   { ...FIRST_WINE, name: '"Type it in" is under the tab bar', css: '.finder-side:last-child{transform:translateY(300px)}', fails: 'add-tab-fits', logsFail: true },
   { ...FIRST_WINE, name: 'the Add tab scrolls', css: '.scan-hub{padding-bottom:400px}', fails: 'add-tab-fits', logsFail: true },
+  // A failed menu scan keeps its card under the frame once Label is chosen: the tab is longer then, and isn't measured.
+  { ...FIRST_WINE, name: 'a failed scan’s card is under the frame', steps: async (page, ...rest) => { await scan(NO_MENU)(page); await press(page.getByRole('button', { name: 'Label', exact: true })); await page.locator('.finder:not(.is-compact) ~ .menu-scan-status .scan-failed-card').waitFor(); await page.waitForTimeout(2000); await firstWine(page, ...rest) } },
   { ...FIRST_WINE, name: 'a row starts out behind the bar', steps: (...args) => firstWine(...args, { behind: true }) },
   { ...FIRST_WINE, name: 'a row behind the bar is tapped as soon as its top is above the button’s', steps: (...args) => firstWine(...args, { behind: true, rowAsMark: true }), fails: 'form-keyboard:place' },
   { ...FIRST_WINE, name: 'no keyboard comes up', keyboard: 0, fails: 'form-keyboard:name' },

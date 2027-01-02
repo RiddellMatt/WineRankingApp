@@ -1074,7 +1074,7 @@ function addTab(): Reading[] {
   const frame = one('.finder:not(.is-compact)')
   if (!frame || one('.modal-backdrop') || one('[role="dialog"]')) return []
   // Results or a failed scan under the frame make a longer tab, which is meant to scroll: it isn't as it opens.
-  if (one('.menu-results') || one('.scan-failed')) return []
+  if (one('.menu-results') || one('.scan-failed-card')) return []
   // Not the offline pill or an offer that waits: those stay, so the buttons have to be clear of them.
   if (passing('.toast:not(.floating-offer .toast), .badge-toast, .xp-toast')) return []
   // Menu and Shelf have no "Type it in". With neither pressed, it is looked for.
