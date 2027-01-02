@@ -14,14 +14,13 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#1067](https://github.com/RiddellMatt/WineRankingApp/pull/1067): Reports: a private place to hold reported files as evidence (#828)
 - [ ] [#1128](https://github.com/RiddellMatt/WineRankingApp/pull/1128): Stats: five tabs you understand at a glance, with no key (#1116)
-- [ ] [#1131](https://github.com/RiddellMatt/WineRankingApp/pull/1131): Leftover guests: delete only while the account holds the same values (#1095)
 
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
 1. [Say whether a Google Play listing exists](#store-screenshots-514). The store pictures are checked; uploading them waits for the release build.
-2. Before the store submission: [delete guest accounts left behind](#delete-guest-accounts-left-behind-1030). Start by replying "test the leftover guests" in chat.
+2. Before the store submission: [delete guest accounts left behind](#delete-guest-accounts-left-behind-1030). Reply "test the leftover guests" and "apply the same values migration" in chat.
 3. Before launch: [go through the points kept off GitHub](#points-kept-off-github-to-go-through-with-claude), in a new chat.
 
 **In your phone's browser or mail**
@@ -104,10 +103,11 @@ Added 2027-01-01 by the day shift of 2026-12-31, 7:10pm ET (issue #828, pull req
 
 ### Delete guest accounts left behind (#1030)
 
-Added 2026-12-31 by the night shift (issue #1030). You decided on 2026-12-30 that Decanti deletes a guest account 30 days after its wines moved to another account, before the store submission. It starts as a dry run that only counts, so nothing is deleted until step 2. The migration, both functions and the new privacy words went in on 2027-01-01.
+Added 2026-12-31 by the night shift (issue #1030). You decided on 2026-12-30 that Decanti deletes a guest account 30 days after its wines moved to another account, before the store submission. It starts as a dry run that only counts, so nothing is deleted until step 3. The migration, both functions and the new privacy words went in on 2027-01-01.
 
 - [ ] **1. Say OK to a test on one throwaway guest** (2026-12-31, #1030). Reply "test the leftover guests" in chat. Claude makes a new guest, brings its wine into the free test account, dates that one record back 31 days in the database, and shows you the dry run's count: 1 due, 0 deleted. Why: no guest had been moved yet on 2026-12-31, so without a test the dry run has nothing to count for its first 30 days.
-- [ ] **2. Turn off the dry run** (2026-12-31, #1030), before the store submission, once step 1 is done and [#1095](https://github.com/RiddellMatt/WineRankingApp/issues/1095) and [#1082](https://github.com/RiddellMatt/WineRankingApp/issues/1082) are closed (Claude works on both). In the Supabase dashboard: Edge Functions > Secrets > add the name `DELETE_LEFTOVER_GUESTS` with the value `on`, in small letters and without spaces or quotes. It isn't a secret. Then tell Claude "leftover guests is on": it checks the next daily run, where the throwaway guest from step 1 should be the one deleted. To stop it again, delete that entry. Why: until then the pages promise a deletion that doesn't happen. A deleted guest can't be brought back.
+- [ ] **2. Say OK to the "same values" migration** (2027-01-02, [#1095](https://github.com/RiddellMatt/WineRankingApp/issues/1095)). Reply "apply the same values migration" in chat and stay there while Claude applies `supabase/migrations/20270116_leftover_guest_same_values.sql` and runs the check written in it, before and after. It replaces one function that only reads, and deletes and changes no row. Why: with the version that is live now, a change a guest made to a wine could, in a rare chain of events, be deleted while the only other copy is on their phone. Afterwards a guest is only deleted while the other account holds every one of their wines with the same values. It has to be in before step 3.
+- [ ] **3. Turn off the dry run** (2026-12-31, #1030), before the store submission, once steps 1 and 2 are done and [#1082](https://github.com/RiddellMatt/WineRankingApp/issues/1082) is closed (Claude works on it). In the Supabase dashboard: Edge Functions > Secrets > add the name `DELETE_LEFTOVER_GUESTS` with the value `on`, in small letters and without spaces or quotes. It isn't a secret. Then tell Claude "leftover guests is on": it checks the next daily run, where the throwaway guest from step 1 should be the one deleted. To stop it again, delete that entry. Why: until then the pages promise a deletion that doesn't happen. A deleted guest can't be brought back.
 
 ### Email sign-up, before Confirm email goes on (#931)
 
