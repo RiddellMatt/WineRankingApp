@@ -141,7 +141,7 @@ export const check = async () => {
     await tab(page, 'Stats')
     const splurge = page.locator('.stat-feature', { hasText: 'Biggest splurge' })
     await splurge.waitFor()
-    assert.match(await splurge.innerText(), /Biggest splurge · \$400 bottle$/)
+    assert.match(await splurge.innerText(), /^Biggest splurge\n[^\n]+\n\$400 bottle$/)
     if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/5-stats.png` })
     await noZero(page, 'Stats')
     await splurge.click()
