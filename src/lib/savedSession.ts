@@ -6,6 +6,7 @@
  * keeps it, unless the server says the session is dead (`keepingFetch`).
  */
 import type { SupabaseClient, SupportedStorage } from '@supabase/supabase-js'
+import { bearerOf, claims, urlOf } from './accountGate'
 
 interface Saved {
   access_token: string
@@ -44,13 +45,18 @@ const json = (status: number, body: object) =>
 
 /** The token a request would renew, or null when it isn't a refresh. */
 function refreshTokenIn(input: RequestInfo | URL, init?: RequestInit): string | null {
-  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-  if (!url.includes('/auth/v1/token?grant_type=refresh_token')) return null
+  if (!urlOf(input).includes('/auth/v1/token?grant_type=refresh_token')) return null
   try {
     return (JSON.parse(String(init?.body)) as { refresh_token?: string }).refresh_token ?? ''
   } catch {
     return ''
   }
+}
+
+/** Which sign-in an access token belongs to: the same through every renewal. */
+function signInOf(token: string): string {
+  const { session_id, sub } = claims(token)
+  return session_id ?? sub ?? token
 }
 
 export function createSavedSession(storage: () => SupportedStorage, key: string) {
@@ -64,6 +70,15 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
   const owners = new Map<string, string>()
   /** Refresh tokens of an account that another one's sign-in replaced. */
   const replaced = new Set<string>()
+  /** Sign-ins the server called dead, or that auth-js signed out of (`signInOf`). */
+  const over = new Set<string>()
+  /** auth-js's saves and removals of the session, one at a time: each is judged by how the one before it ended. */
+  let last: Promise<unknown> = Promise.resolve()
+  const inTurn = <T>(work: () => T | Promise<T>): Promise<T> => {
+    const done = last.then(work)
+    last = done.catch(() => {})
+    return done
+  }
   const isEnded = (token: string | undefined): boolean => token !== undefined && (ended.has(token) || isEnded(renewedFrom.get(token)))
   /** One for each wait below: stops it if its account was signed out. */
   const waiting = new Set<() => void>()
@@ -132,7 +147,10 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
     if (response && (renewed || (!response.ok && (DEAD_SESSION.has(String(body?.code)) || DEAD_SESSION.has(String(body?.error_code)))))) {
       if (sent) sent = []
       lastFailed = false
-      died = renewed || (await read())?.refresh_token !== token ? null : await account()
+      const saved = renewed ? null : await read()
+      const dead = saved?.refresh_token === token
+      if (dead) over.add(signInOf(saved.access_token))
+      died = dead ? await account() : null
       return { response, settled: true }
     }
     abort.abort()
@@ -182,7 +200,8 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
 
   /**
    * Whether another account has signed in since this session's. A renewal or change of the old one, sent before,
-   * can end after that and must not undo it: auth-js looks for this too, but only before it starts to save (#1161).
+   * can end after that and must not undo it (#1161). auth-js looks for this only for a renewal, and only before it
+   * starts to save; for a change (`updateUser`) it doesn't look at all.
    */
   const fromBeforeSignIn = (token: string | undefined): boolean =>
     token !== undefined && (replaced.has(token) || fromBeforeSignIn(renewedFrom.get(token)))
@@ -191,26 +210,57 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
   const isReplaced = (session: { refresh_token: string; user?: Saved['user'] } | null): boolean =>
     fromBeforeSave(session) || fromBeforeSignIn(session?.refresh_token)
 
+  async function save(phone: SupportedStorage, value: string): Promise<void> {
+    const session = JSON.parse(value) as Saved | null
+    if (isReplaced(session)) return
+    const id = session?.user?.id
+    // Noted before it is written: on a phone that takes a moment.
+    const older = id ? [...owners].flatMap(([token, owner]) => (owner !== id && !replaced.has(token) ? token : [])) : []
+    const savesGuest = id !== undefined && !session?.user?.is_anonymous && !savedGuests.has(id)
+    for (const token of older) replaced.add(token)
+    if (savesGuest) savedGuests.add(id)
+    try {
+      await phone.setItem(key, value)
+    } catch (error) {
+      // The account from before is still the saved one, so it goes on.
+      for (const token of older) replaced.delete(token)
+      if (savesGuest) savedGuests.delete(id)
+      throw error
+    }
+    if (session && id) owners.set(session.refresh_token, id)
+  }
+
+  /**
+   * auth-js removes whatever is saved when it hears that a session is dead, even if that answer was for an older
+   * login and another is saved by now (#1161). So only a saved login that is itself over goes, or one auth-js can't use.
+   */
+  async function removeIfOver(phone: SupportedStorage): Promise<void> {
+    const saved = await read()
+    if (saved?.expires_at !== undefined && !isEnded(saved.refresh_token) && !over.has(signInOf(saved.access_token))) return
+    await phone.removeItem(key)
+  }
+
+  /** Notes which sign-in a request ends, or its answer calls dead. */
+  async function noteEnd(input: RequestInfo | URL, init: RequestInit | undefined, send: typeof fetch): Promise<Response> {
+    const path = /\/auth\/v1\/(user|logout)(\?|$)/.exec(urlOf(input))?.[1]
+    const token = path ? bearerOf(input, init) : null
+    if (token && path === 'logout') over.add(signInOf(token))
+    const response = await send(input, init)
+    if (token && !response.ok) {
+      const body = (await response.clone().json().catch(() => null)) as { code?: unknown; error_code?: unknown } | null
+      if (body?.code === 'session_not_found' || body?.error_code === 'session_not_found') over.add(signInOf(token))
+    }
+    return response
+  }
+
   return {
     isReplaced,
 
-    /** The storage for auth-js, which never lets a replaced session back in. */
-    keepingStorage: (kept: SupportedStorage): SupportedStorage => ({
-      getItem: (name) => kept.getItem(name),
-      removeItem: (name) => kept.removeItem(name),
-      setItem: (name, value) => {
-        if (name === key) {
-          const session = JSON.parse(value) as Saved | null
-          if (isReplaced(session)) return
-          // Noted before it is written: on a phone that takes a moment.
-          if (session?.user?.id) {
-            for (const [token, id] of owners) if (id !== session.user.id) replaced.add(token)
-            owners.set(session.refresh_token, session.user.id)
-          }
-          if (session?.user?.id && !session.user.is_anonymous) savedGuests.add(session.user.id)
-        }
-        return kept.setItem(name, value)
-      },
+    /** The storage for auth-js, which never lets a replaced session back in, or an old one's end remove a newer login. */
+    keepingStorage: (phone: SupportedStorage): SupportedStorage => ({
+      getItem: (name) => phone.getItem(name),
+      removeItem: (name) => (name === key ? inTurn(() => removeIfOver(phone)) : phone.removeItem(name)),
+      setItem: (name, value) => (name === key ? inTurn(() => save(phone, value)) : phone.setItem(name, value)),
     }),
 
     /** Whether a session is saved, even an expired one that can't be refreshed yet. */
@@ -236,7 +286,7 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
     keepingFetch(baseFetch: typeof fetch): typeof fetch {
       return async (input, init) => {
         const token = refreshTokenIn(input, init)
-        if (token === null) return baseFetch(input, init)
+        if (token === null) return noteEnd(input, init, baseFetch)
         const started = Date.now()
         for (let tries = 0; !isEnded(token); tries++) {
           const sentAt = Date.now()

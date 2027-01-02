@@ -306,6 +306,9 @@ test('a sign-out still finishing leaves the next account alone, on the phone and
   assert.deepEqual([await saved.exists(), calls], [true, ['server local']])
 })
 
+/** The server's answer to a request with a token of a session that has ended. */
+const sessionGone = () => Response.json({ code: 403, error_code: 'session_not_found', msg: 'Session not found' }, { status: 403 })
+
 /** A phone's storage: Preferences answers calls one at a time, in order. */
 function phoneStorage(saved: object) {
   const disk = new Map([[KEY, JSON.stringify(saved)]])
@@ -359,6 +362,110 @@ test("another account's sign-in stays, whenever a renewal or change of the one b
     await later(40)
     assert.deepEqual([JSON.parse(disk.get(KEY)!).user.id, open], ['next', 'next'], `signed in ${delay - 7}ms after the answer to the ${kind}`)
   }
+})
+
+/** auth-js on a phone, as the app sets it up. */
+function phoneAuth(before: object, server: (path: string) => Response | Promise<Response>) {
+  const { disk, storage } = phoneStorage(before)
+  const phone = {
+    ...storage,
+    full: false,
+    setItem: async (k: string, v: string) => {
+      if (phone.full) throw new Error('full')
+      await storage.setItem(k, v)
+    },
+  }
+  const saved = createSavedSession(() => phone, KEY)
+  const fetch = async (input: RequestInfo | URL) => server(new URL(String(input)).pathname.replace('/auth/v1/', ''))
+  const { auth } = createClient('https://fakeproj.supabase.co', 'eyJ', { auth: { storageKey: KEY, autoRefreshToken: false, detectSessionInUrl: false, storage: saved.keepingStorage(phone) }, global: { fetch: saved.keepingFetch(fetch) } })
+  return { auth, saved, phone, onPhone: () => (disk.has(KEY) ? (JSON.parse(disk.get(KEY)!) as ReturnType<typeof session>) : null) }
+}
+
+test('the end of an older login, heard late, leaves the new one on the phone (#1161)', async () => {
+  const ends = {
+    lookup: { lasts: 3600, send: (auth: SupabaseClient['auth']) => auth.getUser(), answer: sessionGone },
+    renewal: { lasts: -3600, send: (auth: SupabaseClient['auth']) => auth.getSession(), answer: () => Response.json({ code: 'refresh_token_not_found' }, { status: 400 }) },
+  }
+  for (const [kind, { lasts, send, answer }] of Object.entries(ends)) for (let delay = 0; delay < 21; delay++) {
+    const old = held()
+    const { auth, saved, onPhone } = phoneAuth(session(lasts, 'before'), (path) => (path === 'verify' ? Response.json(session(3600, 'next')) : old.answer()))
+    await saved.account()
+    void send(auth)
+    await later(20)
+    setTimeout(() => old.send(answer()), 7)
+    await later(delay)
+    assert.equal((await auth.verifyOtp({ token_hash: 'abc', type: 'recovery' })).error, null)
+    await later(40)
+    assert.equal(onPhone()?.user.id, 'next', `signed in ${delay - 7}ms after the answer to the ${kind}`)
+  }
+})
+
+test('the saved login still goes when it is the one that ended, or is signed out (#1161)', async () => {
+  const ways: Record<string, (auth: SupabaseClient['auth']) => Promise<unknown>> = {
+    'the server calls it dead': (auth) => auth.getUser(),
+    'the server calls it dead once it was renewed': async (auth) => (await auth.refreshSession(), auth.getUser()),
+    'auth-js signs out': (auth) => auth.signOut({ scope: 'local' }),
+  }
+  for (const [way, end] of Object.entries(ways)) {
+    const { auth, onPhone } = phoneAuth(session(3600, 'before'), (path) => (path === 'verify' ? Response.json(session(3600, 'next')) : path === 'token' ? Response.json(session(3600, 'next')) : path === 'logout' ? new Response(null, { status: 204 }) : sessionGone()))
+    await auth.verifyOtp({ token_hash: 'abc', type: 'recovery' })
+    assert.equal(onPhone()?.user.id, 'next')
+    await end(auth)
+    assert.equal(onPhone(), null, way)
+  }
+})
+
+test("when another account's login can't be written, the one before it goes on (#1161)", async () => {
+  // The old account's renewal ends after the failed write, or during it.
+  for (const during of [false, true]) {
+    const old = held()
+    const { auth, saved, phone, onPhone } = phoneAuth(session(3600, 'before'), (path) => (path === 'verify' ? Response.json(session(3600, 'next')) : old.answer()))
+    await saved.account()
+    const renewed = session(3600, 'before')
+    const renewal = during ? auth.refreshSession() : null
+    await later(20)
+    phone.full = true
+    const write = phone.setItem
+    // Full for the new login only.
+    phone.setItem = async (k, v) => {
+      if (during) old.send(Response.json(renewed))
+      await later(during ? 15 : 0)
+      await write(k, v).finally(() => { phone.full = false })
+    }
+    await assert.rejects(auth.verifyOtp({ token_hash: 'abc', type: 'recovery' }), /full/)
+    old.send(Response.json(renewed))
+    const { data } = await (renewal ?? auth.refreshSession())
+    assert.deepEqual([onPhone()?.refresh_token, saved.isReplaced(data.session)], [renewed.refresh_token, false], during ? 'renewed during the write' : 'renewed after it')
+  }
+})
+
+test('a guest whose saved account could not be written stays open as a guest (#1161)', async () => {
+  const guest = (lasts: number) => ({ ...session(lasts, 'guest'), user: { ...session(lasts, 'guest').user, is_anonymous: true } })
+  const renewed = guest(3600)
+  const { auth, phone, onPhone } = phoneAuth(guest(3600), (path) => Response.json(path === 'verify' ? session(3600, 'guest') : renewed))
+  phone.full = true
+  await assert.rejects(auth.verifyOtp({ token_hash: 'abc', type: 'recovery' }), /full/)
+  phone.full = false
+  await auth.refreshSession()
+  assert.equal(onPhone()?.refresh_token, renewed.refresh_token)
+})
+
+test("the new password screen stays when the older login's end is heard late (#1161)", async () => {
+  const old = held()
+  answers = { settings, token: () => Response.json(session(3600, 'before')), user: old.answer, verify: () => Response.json(session(3600, 'next')) }
+  store.set(KEY, JSON.stringify(session(3600, 'before')))
+  const app = mountAuth()
+  await later(50)
+  const asking = getSupabase().auth.getUser()
+  await later(20)
+  await getSupabase().auth.verifyOtp({ token_hash: 'abc', type: 'recovery' })
+  await later(20)
+  old.send(sessionGone())
+  await asking
+  await later(20)
+  const { session: open, passwordRecovery, accountEnded } = app.auth()
+  app.unmount()
+  assert.deepEqual([open?.user.id, passwordRecovery, accountEnded], ['next', true, false])
 })
 
 // Email on the welcome screen (#452).

@@ -537,7 +537,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // A refresh that finished during a sign-out must not open the app again.
       if (cancelled || wasSignedOut(next)) return
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
-      if (event === 'SIGNED_OUT') setPasswordRecovery(false)
       if (next) {
         open(next)
         setOfflineMode(false)
@@ -550,11 +549,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         void settle()
         return
       }
-      // Not the person's own sign-out: that one has already closed the account.
-      const user = now.current.user
-      const gone = user ? { id: user.id, guest: Boolean(user.is_anonymous), email: user.email } : now.current.launched
-      if (gone?.id) accountDied({ ...gone, id: gone.id })
-      setLoading(false)
+      // With a login still saved, this is the end of an older one, heard late (#1161).
+      void hasSavedSession().catch(() => false).then((saved) => {
+        if (cancelled || saved) return
+        setPasswordRecovery(false)
+        // Not the person's own sign-out: that one has already closed the account.
+        const user = now.current.user
+        const gone = user ? { id: user.id, guest: Boolean(user.is_anonymous), email: user.email } : now.current.launched
+        if (gone?.id) accountDied({ ...gone, id: gone.id })
+        setLoading(false)
+      })
     })
 
     return () => {

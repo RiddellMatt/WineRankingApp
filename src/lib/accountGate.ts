@@ -14,15 +14,15 @@ const MARGIN_MS = 5000
 const ACCOUNT_DATA = /\/(rest|storage|functions)\/v1\/|\/auth\/v1\/user(\/|\?|$)/
 const NEW_TOKEN = /\/auth\/v1\/(token|signup|verify)(\?|$)/
 
-const urlOf = (input: RequestInfo | URL) => (typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+export const urlOf = (input: RequestInfo | URL) => (typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
 
-function bearerOf(input: RequestInfo | URL, init?: RequestInit): string | null {
+export function bearerOf(input: RequestInfo | URL, init?: RequestInit): string | null {
   const headers = new Headers(init?.headers ?? (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined))
   return /^bearer (.+)$/i.exec(headers.get('authorization') ?? '')?.[1] ?? null
 }
 
-/** What a token says about itself: when it runs out, and whose it is. */
-function claims(token: string): { exp?: number; sub?: string; amr?: { method?: string }[] } {
+/** What a token says about itself: when it runs out, whose it is, and which sign-in it came from. */
+export function claims(token: string): { exp?: number; sub?: string; session_id?: string; amr?: { method?: string }[] } {
   try {
     const body = token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')
     return (JSON.parse(atob(body)) as ReturnType<typeof claims> | null) ?? {}
