@@ -13,7 +13,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 | `src/App.tsx` | The app shell: views, tab bar, pushed pages and most sheets. Large; search it rather than read it. |
 | `src/index.css` | All styles. Design tokens at the top (see `DESIGN.md`). Large; search by class name. |
 | `src/components/` | Screens, sheets and shared controls (`CloseButton`, `BackButton`, the cellar list and its pinned search bar with the sort and filter sheet, `CellarFilterBar`). What the cellar's search and filters match is in `src/lib/cellarFilters.ts`, its headings in `src/lib/cellarBands.ts`. |
-| `src/lib/` | Logic and data access. `*Db.ts` files talk to Supabase tables. |
+| `src/lib/` | Logic and data access. `*Db.ts` files talk to Supabase tables. Which country a region means, for Stats, the Passport and badges, is in `wineCountries.ts`. |
 | `src/context/AuthContext.tsx` | The only React context: session, sign-in, guests. |
 | `src/config.ts` | Free limits, prices, scan quotas. |
 | `supabase/migrations/` | Schema history; the newest file wins for a function or trigger. |

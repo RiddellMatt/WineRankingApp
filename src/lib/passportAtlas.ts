@@ -46,22 +46,67 @@ export function buildCountryStamps(wines: Wine[]): CountryStamp[] {
 
 /** Every country `wineOriginCountry` can answer. */
 const FLAGS: Record<string, string> = {
+  Albania: '🇦🇱',
+  Algeria: '🇩🇿',
   Argentina: '🇦🇷',
+  Armenia: '🇦🇲',
   Australia: '🇦🇺',
   Austria: '🇦🇹',
+  Azerbaijan: '🇦🇿',
+  Belgium: '🇧🇪',
+  Bolivia: '🇧🇴',
+  'Bosnia and Herzegovina': '🇧🇦',
+  Brazil: '🇧🇷',
+  Bulgaria: '🇧🇬',
   Canada: '🇨🇦',
   Chile: '🇨🇱',
+  China: '🇨🇳',
+  Croatia: '🇭🇷',
+  Cyprus: '🇨🇾',
+  'Czech Republic': '🇨🇿',
+  Denmark: '🇩🇰',
+  Egypt: '🇪🇬',
+  Ethiopia: '🇪🇹',
   France: '🇫🇷',
   Georgia: '🇬🇪',
   Germany: '🇩🇪',
   Greece: '🇬🇷',
   Hungary: '🇭🇺',
+  India: '🇮🇳',
+  Israel: '🇮🇱',
   Italy: '🇮🇹',
+  Japan: '🇯🇵',
+  Kosovo: '🇽🇰',
+  Lebanon: '🇱🇧',
+  Luxembourg: '🇱🇺',
+  Malta: '🇲🇹',
+  Mexico: '🇲🇽',
+  Moldova: '🇲🇩',
+  Montenegro: '🇲🇪',
+  Morocco: '🇲🇦',
+  Netherlands: '🇳🇱',
   'New Zealand': '🇳🇿',
+  'North Macedonia': '🇲🇰',
+  Peru: '🇵🇪',
+  Poland: '🇵🇱',
   Portugal: '🇵🇹',
+  Romania: '🇷🇴',
+  Russia: '🇷🇺',
+  Serbia: '🇷🇸',
+  Slovakia: '🇸🇰',
+  Slovenia: '🇸🇮',
   'South Africa': '🇿🇦',
   Spain: '🇪🇸',
+  Sweden: '🇸🇪',
+  Switzerland: '🇨🇭',
+  Syria: '🇸🇾',
+  Thailand: '🇹🇭',
+  Tunisia: '🇹🇳',
+  Turkey: '🇹🇷',
+  Ukraine: '🇺🇦',
+  'United Kingdom': '🇬🇧',
   'United States': '🇺🇸',
+  Uruguay: '🇺🇾',
 }
 
 export const countryFlag = (country: string) => FLAGS[country] ?? '🌍'
@@ -99,7 +144,7 @@ export function journeyNextStep(journey: JourneyProgress): string {
 
 const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
-const THE = new Set(['United States', 'United Kingdom', 'Netherlands', 'District of Columbia'])
+const THE = new Set(['United States', 'United Kingdom', 'Netherlands', 'Czech Republic', 'District of Columbia'])
 /** A place as it reads in a sentence: "the United States". */
 const inSentence = (place: string) => (THE.has(place) ? `the ${place}` : place)
 
