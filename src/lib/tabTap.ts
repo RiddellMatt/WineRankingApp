@@ -29,9 +29,14 @@ export interface TabTapRule {
 export const DISCARD_CHANGES = 'Discard your changes?'
 export const ENTERED_NOT_SAVED = "What you've entered won't be saved."
 
+/** The latest question about discarding, to take back if its sheet goes first. */
+let question: AbortController | null = null
+
 /** Asked before anything the person does closes a form with something entered (#696). */
 export function askDiscard(title = DISCARD_CHANGES, message = ENTERED_NOT_SAVED): Promise<boolean> {
+  question = new AbortController()
   return askConfirm({
+    signal: question.signal,
     title,
     message,
     confirmLabel: 'Discard',
@@ -51,7 +56,11 @@ function openRules(): TabTapRule[] {
 /** Adds an open sheet; the function it returns takes it off again. */
 export function registerSheet(entry: Entry): () => void {
   open.add(entry)
-  return () => void open.delete(entry)
+  return () => {
+    open.delete(entry)
+    // The app closed a form by itself, such as after a late sign-in: its question goes too.
+    if (entry.current?.unsaved) question?.abort()
+  }
 }
 
 /** Registers this sheet for tab taps while it is on screen. Pass null while there is none. */

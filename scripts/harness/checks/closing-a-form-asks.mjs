@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { createBackend, NOW, USER_ID } from '../backend.mjs'
 import { confirmEmail } from '../confirmEmail.mjs'
-import { later, openAdd, openSaveSheet, saveSheet, scanMenuPhoto, withApp } from '../check-helpers.mjs'
+import { GOOGLE, cancelSignIn, authState, later, openAdd, openSaveSheet, saveSheet, scanMenuPhoto, skipAhead, startSignIn, withApp } from '../check-helpers.mjs'
+import { finishSignIn } from '../index.mjs'
 
 export const name = 'closing a form with something entered asks first, whichever way it is closed, and closes at once with nothing entered (#696)'
 
@@ -96,6 +97,11 @@ async function ignored(page, sheet, leave, where) {
   await leave()
   await later(200)
   assert.deepEqual([await sheet.count(), await question(page).count()], [1, 0], where)
+}
+/** Until the request is out and held. */
+async function heldBack(count, where) {
+  for (let waited = 0; !count() && waited < 100; waited++) await later(50)
+  assert.ok(count(), `${where}: the request is out`)
 }
 /** For a button that is off meanwhile: a tap on it all the same. */
 const tapAnyway = (sheet, words) => () => sheet.getByRole('button', { name: words, exact: true }).first().click({ force: true })
@@ -205,13 +211,16 @@ async function scanned(look, where) {
 
 async function saveAccount(look, where) {
   const mail = confirmEmail({ user: createBackend({ account: 'guest' }).session().user })
-  let answer = null
+  // While `holding`, a code checked or sent again gets no answer until it is let go.
+  let holding = false
+  const held = []
+  const maybeHeld = async (request) => {
+    if (holding) await new Promise((resolve) => held.push(resolve))
+    return mail.handle(request)
+  }
   const routes = {
     ...mail.routes,
-    'POST /auth/v1/verify': async (request) => {
-      await new Promise((resolve) => (answer = resolve))
-      return mail.handle(request)
-    },
+    ...Object.fromEntries(['POST /auth/v1/verify', 'POST /auth/v1/resend', 'PUT /auth/v1/user', 'POST /auth/v1/recover'].map((what) => [what, maybeHeld])),
   }
   await withApp({ ...look, account: 'guest', phone: 'ios', events: true, routes }, async (page) => {
     const sheet = saveSheet(page)
@@ -272,17 +281,89 @@ async function saveAccount(look, where) {
       await button(page, 'Enter code').click()
     }
 
-    // While the code is checked none of them does anything.
-    await page.locator('.reset-code-input').fill(mail.code('someone@example.com'))
-    for (let waited = 0; !answer && waited < 100; waited++) await later(50)
-    assert.ok(answer, `${where}: the code is being checked`)
-    const held = { ...saveWays(page), X: tapAnyway(sheet, 'Close'), 'Not now': tapAnyway(sheet, 'Not now') }
-    for (const [way, leave] of Object.entries(held)) await ignored(page, sheet, leave, `${where}: while the code is checked, ${way}`)
+    // A code checked or sent again may never be answered: the ways out do what they did before, and nothing asks (#696).
+    const codeScreen = async () => {
+      if (!(await sheet.count())) {
+        await page.locator('.tabs-dock button').first().click()
+        await button(page, 'Enter code').click()
+      }
+      await sheet.getByRole('heading', { name: 'Enter the code' }).waitFor()
+    }
+    const typeCode = () => page.locator('.reset-code-input').fill(mail.code('someone@example.com'))
+    const sendAgain = async () => {
+      await skipAhead(page, 61_000)
+      await sheet.getByRole('button', { name: 'Send a new code', exact: true }).click()
+    }
+    holding = true
+    const { 'a drag': dragIt, ...stillWork } = saveWays(page)
+    for (const [request, start, dragCloses] of [['the code is checked', typeCode, false], ['a new code is sent', sendAgain, true]]) {
+      for (const [way, leave] of Object.entries(dragCloses ? saveWays(page) : stillWork)) {
+        await codeScreen()
+        const before = held.length
+        await start()
+        await heldBack(() => held.length > before, `${where}: while ${request}`)
+        // As before, a drag is held off only while a code is checked.
+        if (!dragCloses) await ignored(page, sheet, dragIt, `${where}: while ${request}, a drag`)
+        await closes(page, sheet, leave, `${where}: while ${request}, ${way}`)
+      }
+    }
     // Saved: the app closes it, and never asks.
-    answer()
+    await codeScreen()
+    const last = held.length
+    await typeCode()
+    await heldBack(() => held.length > last, `${where}: the last check`)
+    holding = false
+    held.at(-1)()
     await sheet.waitFor({ state: 'detached', timeout: 8000 })
     assert.equal(await question(page).count(), 0, `${where}: saved`)
   })
+  // A password reset's code screen, where what was typed is still in the form.
+  // Its own server: the guest above has saved.
+  const other = confirmEmail({ user: createBackend({ account: 'guest' }).session().user })
+  const resetRoutes = {
+    ...other.routes,
+    'POST /auth/v1/verify': async (request) => {
+      await new Promise((resolve) => held.push(resolve))
+      return other.handle(request)
+    },
+  }
+  await withApp({ ...look, account: 'guest', phone: 'ios', routes: resetRoutes }, async (page) => {
+    const sheet = saveSheet(page)
+    await openSaveSheet(page)
+    await sheet.getByRole('button', { name: 'Continue with email' }).click()
+    await sheet.getByRole('button', { name: 'Already have an account? Sign in' }).click()
+    await sheet.getByRole('button', { name: 'Forgot password?' }).click()
+    await sheet.locator('input[name=email]').fill('reset@example.com')
+    await sheet.locator('.auth-form [type=submit]').click()
+    await sheet.getByRole('heading', { name: 'Enter the code' }).waitFor()
+    const before = held.length
+    await page.locator('.reset-code-input').fill('123456')
+    await heldBack(() => held.length > before, `${where}: a reset code`)
+    await closes(page, sheet, close(sheet), `${where}: while a reset code is checked, X`)
+  })
+}
+
+/** A sign-in given up on arrives while the question is up: the app closes the sheet, and the question goes with it. */
+async function lateSignIn() {
+  for (const way of ['X', 'Not now', 'a tab tap']) {
+    await withApp({ account: 'guest', phone: 'ios', tabBar: 'ios', nativeTabs: true }, async (page) => {
+      const sheet = saveSheet(page)
+      const tab = (name) => page.getByRole('navigation', { name: 'Tab bar' }).getByRole('button', { name, exact: true }).click()
+      await tab('More')
+      await button(page, /^Save your account/).click()
+      await sheet.getByRole('button', { name: 'Continue with email' }).click()
+      const before = await authState(page)
+      await startSignIn(page, GOOGLE)
+      await cancelSignIn(page, before)
+      await sheet.locator('input[name=email]').fill('someone@example.com')
+      const leave = { X: close(sheet), 'Not now': press(sheet, 'Not now'), 'a tab tap': () => tab('Cellar') }[way]
+      await leave()
+      await asked(page, CHANGES, `late sign-in, ${way}`)
+      await finishSignIn(page)
+      await sheet.waitFor({ state: 'detached', timeout: 15_000 })
+      await question(page).waitFor({ state: 'detached', timeout: 4000 }).catch(() => assert.fail(`late sign-in, ${way}: the question stayed`))
+    })
+  }
 }
 
 async function reporting(look, where) {
@@ -313,19 +394,24 @@ async function reporting(look, where) {
       await note.fill('Rude words')
       await asks(page, report(page), leave, CHANGES, `${where}: a report, ${way}`)
     }
-    const others = reportWays(page)
-    delete others.Cancel
-    for (const [way, leave] of Object.entries({ ...others, Done: press(report(page), 'Done') })) {
+    const send = async () => {
       answer = null
       await open()
       await note.fill('Rude words')
       await report(page).locator('.report-reasons label').first().click()
       await report(page).locator('[type=submit]').click()
-      for (let waited = 0; !answer && waited < 100; waited++) await later(50)
-      if (way === 'X') {
-        const held = { X: tapAnyway(report(page), 'Close'), 'a tap outside': others['a tap outside'], Cancel: tapAnyway(report(page), 'Cancel') }
-        for (const [each, tapIt] of Object.entries(held)) await ignored(page, report(page), tapIt, `${where}: a report on its way, ${each}`)
-      }
+      await heldBack(() => answer, `${where}: a report`)
+    }
+    const others = reportWays(page)
+    delete others.Cancel
+    // A report on its way may never be answered: X and a tap outside close, as before, and nothing asks (#696).
+    for (const [way, leave] of Object.entries(others)) {
+      await send()
+      await ignored(page, report(page), tapAnyway(report(page), 'Cancel'), `${where}: a report on its way, Cancel`)
+      await closes(page, report(page), leave, `${where}: a report on its way, ${way}`)
+    }
+    for (const [way, leave] of Object.entries({ ...others, Done: press(report(page), 'Done') })) {
+      await send()
       answer()
       await report(page).getByText('Thanks.').waitFor()
       await closes(page, report(page), leave, `${where}: a report that was sent, ${way}`)
@@ -341,4 +427,5 @@ export const check = async () => {
     const where = Object.values(look).join(' ')
     await Promise.all([addAndEdit, scanned, saveAccount, reporting].map((run) => run(look, where)))
   }
+  await lateSignIn()
 }

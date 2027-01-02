@@ -195,6 +195,14 @@ export function FeedbackHost() {
           return next
         })
       },
+      withdraw: (id) => {
+        setConfirm((current) => {
+          if (current?.id !== id) return current
+          current.resolve(false)
+          setLeaving(current)
+          return null
+        })
+      },
       dismiss: (id) => {
         if (id !== undefined && id !== shownToast.current) return
         window.clearTimeout(timer.current)

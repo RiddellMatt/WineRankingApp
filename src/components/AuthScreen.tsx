@@ -645,20 +645,21 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const canGoBack = phone && emailOpen && !save && !normalizeReferralCode(referralCode)
 
   // The save sheet slides down when closed by hand, and drags down to close.
-  const working = busy || resending || codeStatus === 'checking'
+  // A code being checked or sent again may never be answered, so the ways out stay on and don't ask (#696).
+  const waiting = resending || codeStatus === 'checking'
   // On the code screen everything has been sent, and a card leads back to it.
   const unsent = () => !confirmingEmail && [displayName, email, password, code].some((text) => text !== '')
   const saveSheet = useSheetDismiss({
     onClose: () => save?.onClose(),
-    locked: working,
-    canClose: async () => !working && (!unsent() || askDiscard()),
+    locked: busy || codeStatus === 'checking',
+    canClose: async () => !busy && (waiting || !unsent() || askDiscard()),
   })
   useTabTap(
     save
       ? {
           close: save.onClose,
           slideClose: () => void saveSheet.close(true),
-          busy: () => working,
+          busy: () => busy || waiting,
           unsaved: () => !saveSheet.closing && unsent(),
         }
       : null,
@@ -691,7 +692,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           <div className="auth-save-pinned">
             <div className="auth-save-header" {...saveSheet.dragHandleProps}>
               <span className="auth-save-grabber" aria-hidden="true" />
-              <CloseButton onClick={() => void saveSheet.close()} disabled={working} />
+              <CloseButton onClick={() => void saveSheet.close()} disabled={busy} />
             </div>
             <h1 id="auth-save-title">Save your account</h1>
           </div>
@@ -1041,7 +1042,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             <button
               type="button"
               className="link-btn auth-not-now"
-              disabled={working}
+              disabled={busy}
               onClick={() => void saveSheet.close()}
             >
               Not now

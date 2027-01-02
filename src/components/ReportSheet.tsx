@@ -22,9 +22,9 @@ export function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props
   const unsaved = () => !exit.closingClass && !sent && note.trim() !== ''
   useTabTap({ close: onClose, slideClose: exit.close, busy: () => busy, unsaved })
 
-  /** Close, Cancel, Done or a tap outside. */
+  /** Close, Cancel, Done or a tap outside. A report on its way may never be answered, so nothing asks then (#696). */
   async function leave() {
-    if (busy || (unsaved() && !(await askDiscard()))) return
+    if (!busy && unsaved() && !(await askDiscard())) return
     exit.close()
   }
 
@@ -57,7 +57,7 @@ export function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props
       <div className="modal report-sheet" role="dialog" aria-labelledby="report-sheet-title">
         <div className="modal-header">
           <h2 id="report-sheet-title">Report {targetName}</h2>
-          <CloseButton onClick={() => void leave()} disabled={busy} />
+          <CloseButton onClick={() => void leave()} />
         </div>
         {sent ? (
           <>
