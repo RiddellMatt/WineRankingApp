@@ -195,6 +195,14 @@ export function FeedbackHost() {
           return next
         })
       },
+      withdraw: (id) => {
+        setConfirm((current) => {
+          if (current?.id !== id) return current
+          current.resolve(false)
+          setLeaving(current)
+          return null
+        })
+      },
       dismiss: (id) => {
         if (id !== undefined && id !== shownToast.current) return
         window.clearTimeout(timer.current)
@@ -227,10 +235,13 @@ export function FeedbackHost() {
     if (!confirm) return
     ;(confirm.focusCancel ? cancelButton : confirmButton).current?.focus()
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') answer(false)
+      if (event.key !== 'Escape') return
+      // Caught on the way down: the sheet behind listens on the window too, and would ask again (#696).
+      event.stopPropagation()
+      answer(false)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirm])
 
