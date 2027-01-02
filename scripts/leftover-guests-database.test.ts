@@ -333,6 +333,12 @@ const KEEPS: Keep[] = [
   ['a vintage where there was none', 'wine_missing', ignoring('vintage'), change('update public.wines set vintage = 2020 where id = $1', id(112))],
   ['on the other list', 'wine_missing', ignoring('status'), change(`update public.wines set status = 'tried' where id = $1`, id(113))],
   ['the rating isn’t there', 'wine_missing', ignoring('rating_enjoyment'), change('update public.wines set rating = 0, rating_enjoyment = 0 where id = $1', id(112))],
+  ['an answer to “Which did you like more?” of theirs', 'wine_missing', ignoring('compared_with_ids'), () => earlier('update public.wines set compared_with_ids = array[$1] where id = $2', [id(11), id(12)])],
+  // The app drops such a rating when it moves the wine, so the account's row has neither.
+  ['a rating of theirs beside an enjoyment score of 0', 'wine_missing', cut('coalesce(nullif(x.rating_enjoyment, 0), x.rating)', 'coalesce(x.rating_enjoyment, x.rating)'), async () => {
+    await earlier('update public.wines set rating = 7, rating_enjoyment = 0 where id = $1', [id(12)])
+    await earlier('update public.wines set rating = 0, rating_enjoyment = 0 where id = $1', [id(112)])
+  }],
   ['the note isn’t there', 'wine_missing', ignoring('notes'), change(`update public.wines set notes = 'Cherry' where id = $1`, id(112))],
   ['two of the same, and one arrived', 'wine_missing', WINE_RULES.once, () => wine(GUEST, 14, NOTED)],
   ['a photo that wasn’t copied: the wine still has the old address', 'photo_missing', WINE_RULES.photos, async () => {
@@ -412,7 +418,7 @@ const fullCellar = (photos: string[]): Wine[] => {
   const tried: Wine = {
     id: id(31), name: 'Barolo Castiglione', winery: 'Vietti', vintage: 2019, type: 'Red', varietal: 'Nebbiolo', region: 'Piedmont',
     price: 48.5, glassPrice: 14.25, bottlePrice: 48.5, rating: 0, ratingEnjoyment: 8.5, ratingValue: 6, ratingScale: 10, ratingBuyAgain: 5,
-    notes: '  Tar, roses\nand smoke ', tastingTags: ['smoky', 'floral'], withFriendIds: [], comparedWithIds: [id(32)], purchasedAt: 'Enoteca',
+    notes: '  Tar, roses\nand smoke ', tastingTags: ['smoky', 'floral'], withFriendIds: [], comparedWithIds: [id(33), id(32)], purchasedAt: 'Enoteca',
     triedOn: '2026-10-04', pours: [{ triedOn: '2026-11-02', id: id(41) }, { triedOn: null }], photos,
     taste: { body: 4.5, tannin: 4, acidity: 3.75 } as Wine['taste'], tasteSource: 'custom', status: 'tried', addedAt: 1_790_000_000_001,
   }
@@ -487,12 +493,21 @@ for (const pref of ['balanced', 'value_first'] as const) {
         if (photos.length) await copyPhotos()
       }
       await byTheApp(fullCellar(photos), move)
+      assert.equal(await one<string>(`select array_to_string(compared_with_ids, ' ') from public.wines where id = $1`, [id(131)]), `${id(33)} ${id(32)}`)
       const ratings = (owner: string) => one<string>(`select string_agg(rating::text, ' ' order by added_at) from public.wines where user_id = $1`, [owner])
       assert.equal(await ratings(GUEST) === await ratings(ACCOUNT), pref === 'balanced')
       assert.deepEqual(await run(), DELETED)
       // And after the account saved every wine again, before or after its photos were copied.
       await byTheApp(fullCellar(photos), async () => {
         await move()
+        await save(ACCOUNT, await load(ACCOUNT), pref)
+      })
+      assert.deepEqual(await run(), DELETED)
+      // And after another wine of the account's was deleted.
+      await byTheApp(fullCellar(photos), async () => {
+        await save(ACCOUNT, [{ ...fullCellar([])[0], id: id(140), name: 'Rioja' }])
+        await move()
+        await db.query('delete from public.wines where id = $1', [id(140)])
         await save(ACCOUNT, await load(ACCOUNT), pref)
       })
       assert.deepEqual(await run(), DELETED)
@@ -505,6 +520,21 @@ for (const pref of ['balanced', 'value_first'] as const) {
     })
   }
 }
+
+test('wines without a score match, whatever each account’s preference and however the missing score was saved', async () => {
+  const [full] = fullCellar([])
+  const unrated: Wine = { ...full, ratingEnjoyment: 0, ratingValue: 6 }
+  for (const [theirs, own] of [['balanced', 'value_first'], ['value_first', 'taste_first']] as const) {
+    for (const enjoyment of ['0', 'null']) {
+      await byTheApp([], async () => {
+        await save(GUEST, [unrated], theirs)
+        await earlier(`update public.wines set rating_enjoyment = ${enjoyment}, created_at = now() - interval '60 days', updated_at = now() - interval '60 days' where user_id = $1`, [GUEST])
+        await bring(own)
+      })
+      assert.deepEqual(await run(), DELETED)
+    }
+  }
+})
 
 test('two identical wines of the guest need two in the account', async () => {
   const [full] = fullCellar([])
@@ -610,9 +640,9 @@ test('something that fails while a guest is checked keeps that one only', async 
   assert.deepEqual([await exists(GUEST), await exists(GUEST_2)], [true, false])
 })
 
-test('what may differ: blanks around a note, what isn’t a price or a score, the worked-out rating, the guest’s own ids, more photos', async () => {
+test('what may differ: blanks around a note, what isn’t a price or a score, the worked-out rating, the guest’s friends, more photos', async () => {
   await moved()
-  await earlier(`update public.wines set price = 12.345, rating_value = 0, glass_price = 0, compared_with_ids = array[$1], with_friend_ids = array[$2]::uuid[] where id = $3`, [id(11), STRANGER, id(12)])
+  await earlier(`update public.wines set price = 12.345, rating_value = 0, glass_price = 0, with_friend_ids = array[$1]::uuid[] where id = $2`, [STRANGER, id(12)])
   await earlier(`update public.wines set price = 12.35, notes = 'Cherry, and smoke', rating = 3 where id = $1`, [id(112)])
   await db.query('update public.wines set photo_urls = $1 || photo_urls where id = $2', [[at(file(ACCOUNT, 111, 29))], id(111)])
   assert.deepEqual(await run(), DELETED)

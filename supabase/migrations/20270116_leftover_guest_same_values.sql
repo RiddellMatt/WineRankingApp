@@ -8,6 +8,10 @@
 -- and no other waiting migration. No function deploy or app build goes with it. It
 -- can be run twice.
 --
+-- Warning: 20270114_leftover_guests.sql has the earlier rule. Running that file
+-- again after this one (it can be run twice) brings the earlier rule back. Run
+-- this one again right after it.
+--
 -- It replaces one function, private.leftover_guest_kept, which only reads. No row,
 -- table, trigger or other function is changed, and nothing is deleted. It keeps every
 -- guest the earlier version kept, and more: also one whose moved wine was edited in the account.
@@ -68,9 +72,9 @@ declare
   -- so is one added later. Add a name here only if losing its value loses nothing:
   --   id, user_id, created_at, updated_at   the row's own
   --   photo_urls                            each photo has a copy: its own rule below
-  --   with_friend_ids, compared_with_ids    the guest's friends and wine ids, which the app doesn't bring over
+  --   with_friend_ids                       the guest's friends, which the app doesn't bring over
   --   rating                                worked out from the scores and the account's ranking preference
-  not_compared constant text[] := array['id', 'user_id', 'created_at', 'updated_at', 'photo_urls', 'with_friend_ids', 'compared_with_ids', 'rating'];
+  not_compared constant text[] := array['id', 'user_id', 'created_at', 'updated_at', 'photo_urls', 'with_friend_ids', 'rating'];
   brought record;
   found_id uuid;
   taken uuid[] := '{}';
@@ -128,10 +132,12 @@ begin
     with bottles as materialized (
       select x.id, x.user_id, x.created_at, x.updated_at, x.photo_urls,
         -- As the app writes them: a note's outer blanks, a third decimal of a price
-        -- and 0 for "no price" or "no value score" mean nothing.
+        -- and 0 for "no price" or "no value score" mean nothing. An enjoyment score
+        -- of 0 beside a rating is no answer, so the rating stands for it. The wine
+        -- ids in compared_with_ids are brought over as they are, in order.
         ((to_jsonb(x) - not_compared) || jsonb_build_object(
           'notes', btrim(x.notes, blank),
-          'rating_enjoyment', coalesce(x.rating_enjoyment, x.rating),
+          'rating_enjoyment', coalesce(nullif(x.rating_enjoyment, 0), x.rating),
           'rating_value', coalesce(x.rating_value, 0),
           'price', round(coalesce(x.price, 0), 2),
           'glass_price', coalesce(x.glass_price, 0),
@@ -193,3 +199,4 @@ revoke all on function private.leftover_guest_kept(private.guest_photo_moves) fr
 -- To undo: first make sure DELETE_LEFTOVER_GUESTS isn't "on", because the earlier
 -- rule can delete a change that is only on a phone. Then run the part of
 -- 20270114_leftover_guests.sql that creates private.leftover_guest_kept again.
+-- Running that whole file again does the same, also when no undo was meant.
