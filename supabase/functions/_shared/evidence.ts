@@ -140,7 +140,7 @@ function isPastDay(value: unknown, now: number): boolean {
 }
 
 /** Runs `work` on each item, some at the same time, and starts no more after `until`. */
-async function each<T>(items: T[], atOnce: number, until: number, work: (item: T) => Promise<void>): Promise<void> {
+export async function each<T>(items: T[], atOnce: number, until: number, work: (item: T) => Promise<void>): Promise<void> {
   const waiting = [...items]
   const next = async () => {
     while (waiting.length > 0 && Date.now() < until) await work(waiting.shift()!)
@@ -172,17 +172,17 @@ async function heldAs(reportId: string, file: SourceFile): Promise<string> {
 /** Where the original of a held file goes when it is taken down. */
 const originalAs = (file: KnownFile) => file.held_as.replace('/files/', '/originals/')
 
-/** The size of what is stored in the evidence bucket under a name, or null if that can't be told now. */
+/** The size of what is stored in the bucket under a name, or null if that can't be told now. */
 export type Measure = (name: string, expected: number) => Promise<number | null>
 
 /**
  * Asks for the first byte only: the answer says how long the stored file is.
  * The size on a copy's row, which `info` and HEAD give, is the original's.
  */
-export function measureStored(storageUrl: string, key: string, fetcher: typeof fetch): Measure {
+export function measureStored(storageUrl: string, key: string, fetcher: typeof fetch, bucket = EVIDENCE_BUCKET): Measure {
   return async (name, expected) => {
     try {
-      const res = await fetcher(`${storageUrl}/storage/v1/object/${EVIDENCE_BUCKET}/${name}`, {
+      const res = await fetcher(`${storageUrl}/storage/v1/object/${bucket}/${name}`, {
         // An empty file has no first byte to ask for.
         headers: { apikey: key, Authorization: `Bearer ${key}`, 'Accept-Encoding': 'identity', ...(expected > 0 && { Range: 'bytes=0-0' }) },
       })
