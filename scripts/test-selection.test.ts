@@ -34,4 +34,9 @@ test('a change to something a group reads runs it', () => {
   }
   assert.ok(has(local(['src/index.css']), 'launch-screen.test.ts'))
   assert.ok(has(local(['site/index.html']), 'site-render.test.ts'))
+  assert.ok(has(local(['scripts/og-card.html']), 'site-render.test.ts'))
+  assert.ok(has(local(['src/components/WineForm.tsx'], pull), 'sim-flows-2.test.ts'))
+  for (const group of GROUPS) {
+    for (const name of NAMES.filter((one) => group.files.test(one))) assert.ok(has(local([`scripts/${name}`]), name), name)
+  }
 })

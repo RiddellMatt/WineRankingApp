@@ -12,10 +12,12 @@ import { selectTests } from './test-selection.mjs'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const OUTPUT_LINES = 60
 
-/** What this branch changes, committed or not; null when git can't say. */
+/** What this branch changes, committed or not; null on main or when git can't say, which runs everything. */
 function changedPaths() {
   const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
   try {
+    // A stray file on main must not turn a full run into a partial one.
+    if (git('rev-parse', '--abbrev-ref', 'HEAD').trim() === 'main') return null
     const base = git('merge-base', `origin/${process.env.GITHUB_BASE_REF || 'main'}`, 'HEAD').trim()
     return [git('diff', '--name-only', '--no-renames', '-z', base), git('ls-files', '--others', '--exclude-standard', '-z')]
       .flatMap((list) => list.split('\0'))
@@ -42,7 +44,17 @@ const skipped = new Map()
 const finished = new Set()
 let totals
 
-const stream = run({ files, concurrency: 3, execArgv: ['--import', 'tsx'] })
+const stop = new AbortController()
+const stream = run({ files, concurrency: 3, execArgv: ['--import', 'tsx'], signal: stop.signal })
+// A hung file would otherwise leave no clue: name what was still running when the run was stopped.
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    const waiting = files.filter((file) => !finished.has(file)).map((file) => relative(ROOT, file))
+    console.log(`\nStopped by ${signal}. Not finished: ${waiting.join(', ')}`)
+    stop.abort()
+    process.exit(1)
+  })
+}
 const keep = ({ file, message }) => {
   // A test file's own warning that some of it did not run.
   for (const line of message.split('\n')) if (line.includes('DID NOT RUN')) console.log(line)
