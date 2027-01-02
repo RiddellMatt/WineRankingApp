@@ -24,14 +24,15 @@ const SKIPPED = new Set([
   '20261122_gemini_model_sample_unavailable.sql',
 ])
 
-/** The parts of Supabase the migrations lean on, with its default grants on new tables and functions. */
-export const SUPABASE = `
+export const ROLES = `
   create role anon nologin;
   create role authenticated nologin;
   create role service_role nologin bypassrls;
   create role supabase_auth_admin nologin;
+`
+/** What Supabase Auth would make itself. */
+const AUTH = `
   create schema auth;
-  create schema storage;
   create table auth.users (
     id uuid primary key, email text, raw_user_meta_data jsonb default '{}',
     is_anonymous boolean not null default false, created_at timestamptz default now(), banned_until timestamptz,
@@ -46,6 +47,10 @@ export const SUPABASE = `
     as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
   create function auth.uid() returns uuid language sql stable
     as $$ select (auth.jwt() ->> 'sub')::uuid $$;
+`
+/** Storage, and Supabase's default grants on new tables and functions. */
+export const STORAGE_AND_GRANTS = `
+  create schema storage;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
   create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, created_at timestamptz default now(), updated_at timestamptz default now());
   alter table storage.objects enable row level security;
@@ -54,6 +59,9 @@ export const SUPABASE = `
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 `
+
+/** The parts of Supabase the migrations lean on. */
+export const SUPABASE = ROLES + AUTH + STORAGE_AND_GRANTS
 
 /** Each file to run, in order: Supabase's parts, the schema, then the migrations up to and including `upTo`. */
 export function schemaFiles(upTo?: string): { name: string; sql: string }[] {

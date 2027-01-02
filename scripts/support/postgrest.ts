@@ -15,7 +15,8 @@ import { delimiter, join } from 'node:path'
  * written; pull requests run the same versions (.github/workflows/pr-checks.yml).
  */
 
-const SECRET = 'only-for-this-test-only-for-this-test'
+/** Signs the tokens PostgREST accepts. */
+export const SECRET = 'only-for-this-test-only-for-this-test'
 const onPath = (name: string) => (process.env.PATH ?? '').split(delimiter).map((dir) => join(dir, name)).find(existsSync)
 
 function postgresBin(): string | undefined {
@@ -41,7 +42,7 @@ export function missingPrograms(what = "the friend lookup limit wasn't"): string
   return why
 }
 
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer().once('error', reject)
     server.listen(0, '127.0.0.1', () => {
@@ -51,7 +52,7 @@ function freePort(): Promise<number> {
   })
 }
 
-async function until(ready: () => boolean | Promise<boolean>, what: string): Promise<void> {
+export async function until(ready: () => boolean | Promise<boolean>, what: string): Promise<void> {
   for (const end = Date.now() + 60_000; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 100))) if (await ready()) return
   throw new Error(`${what} didn't start in a minute`)
 }
@@ -68,9 +69,11 @@ export interface Api {
   /** Runs SQL as the database's owner and returns what it prints. */
   sql: (text: string) => string
   stop: () => void
+  dbPort: number
 }
 
-export async function startApi(files: string[]): Promise<Api> {
+/** `files`: SQL to run first, in order. A function among them gets the database's port, for a program that sets up its own part. */
+export async function startApi(files: (string | ((port: number) => void))[]): Promise<Api> {
   const bin = postgresBin()!
   const dir = mkdtempSync(join(tmpdir(), 'decanti-api-'))
   // Postgres refuses to run as root.
@@ -95,7 +98,10 @@ export async function startApi(files: string[]): Promise<Api> {
         return false
       }
     }, 'Postgres')
-    for (const file of files) sql(file)
+    for (const file of files) {
+      if (typeof file === 'string') sql(file)
+      else file(dbPort)
+    }
     sql('create role authenticator login noinherit; grant anon, authenticated, service_role to authenticator;')
 
     const url = `http://127.0.0.1:${apiPort}`
@@ -114,7 +120,7 @@ export async function startApi(files: string[]): Promise<Api> {
       }),
     )
     await until(() => fetch(`${url}/profiles?limit=0`, { headers: { authorization: `Bearer ${token({ role: 'service_role' })}` } }).then((r) => r.ok, () => false), 'PostgREST')
-    return { url, sql, stop }
+    return { url, sql, stop, dbPort }
   } catch (error) {
     stop()
     throw error

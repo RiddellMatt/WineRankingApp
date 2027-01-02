@@ -13,6 +13,7 @@
 import { NOW, USER_ID } from './backend.mjs'
 
 const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
+const OWN_CODE = 'POST rpc/is_my_email_code'
 const reply = (body, status = 200) => ({ status, body })
 const refuse = (status, code, message) => reply({ code, message }, status)
 
@@ -136,6 +137,13 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
       if (!person || person.password !== body.password) return refuse(400, 'invalid_credentials', 'Invalid login credentials')
       return person.confirmed ? reply(session(person, 'password')) : refuse(400, 'email_not_confirmed', 'Email not confirmed')
     },
+    // Ours, not Supabase's (20270119_own_email_code.sql): only a guest's own newest code, and five tries for each.
+    [OWN_CODE]: (request) => {
+      const code = whose(request)?.code
+      if (code?.flow !== 'guest_save') return reply(false)
+      code.tries = (code.tries ?? 0) + 1
+      return reply(code.tries <= 5 && code.digits === request.body.code)
+    },
     'GET user': (request) => (whose(request) ? reply(structuredClone(whose(request).user)) : undefined),
     'PUT user': (request) => {
       const { body } = request
@@ -164,7 +172,7 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
 
   /** Answers one auth request, or undefined for one it doesn't know. */
   mail.handle = (request) => {
-    const what = `${request.method} ${new URL(request.url).pathname.replace('/auth/v1/', '')}`
+    const what = `${request.method} ${new URL(request.url).pathname.replace(/^\/(auth|rest)\/v1\//, '')}`
     if (!doing[what]) return undefined
     mail.asked.push({ what, body: request.body })
     const next = mail.next[what]
@@ -173,6 +181,6 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
     const answer = doing[what](request)
     return next === 'lost' ? null : answer
   }
-  mail.routes = Object.fromEntries(Object.keys(doing).map((what) => [what.replace(' ', ' /auth/v1/'), mail.handle]))
+  mail.routes = Object.fromEntries(Object.keys(doing).map((what) => [what.replace(' ', what === OWN_CODE ? ' /rest/v1/' : ' /auth/v1/'), mail.handle]))
   return mail
 }
