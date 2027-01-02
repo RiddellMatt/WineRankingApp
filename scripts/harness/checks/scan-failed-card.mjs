@@ -24,6 +24,16 @@ const says = async (page, kind) => {
   await later(600)
   return [await cardOf(page, kind).locator('p').allInnerTexts(), (await cardOf(page, kind).locator('button').allInnerTexts()).map((label) => label.trim())]
 }
+/** The app is put away and opened again, which reads the count afresh. */
+const leaveAndComeBack = (page) => page.evaluate(async () => {
+  let state = 'hidden'
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  const say = () => document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+  say()
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  state = 'visible'
+  say()
+})
 const button = (page, kind, label) => cardOf(page, kind).getByRole('button', { name: label, exact: true })
 /** Nothing cut off, and every button in reach. */
 async function looksRight(page, kind, look, where) {
@@ -42,16 +52,25 @@ export const check = async () => {
     // An error from our server, or from a gateway whose scan is given back: ours, and no scan used. The next try works.
     ...all.flatMap((look) => kinds.map((kind) => async () => {
       const answer = look.theme === 'red' ? GATEWAY : BUSY
+      // The AI's own failure may be the photo's doing, so another one is offered too.
+      const buttons = answer === BUSY ? ['Try another photo', 'Try again'] : ['Try again']
       const where = `failed, ${kind}, ${Object.values(look).join(' ')}`
-      const server = scanCounter({ allowance: allowance(kind), answer: () => answer })
+      const server = scanCounter({
+        allowance: allowance(kind),
+        answer: () => {
+          // Our server releases the scan before it answers; a gateway's is given back when asked.
+          if (answer === BUSY) server.rows.at(-1).counted = false
+          return answer
+        },
+      })
       await withApp({ account: account(kind), ...look, tabBar: 'ios', routes: server.routes }, async (page) => {
         await scan(page, kind)
-        assert.deepEqual(await says(page, kind), [[WENT_WRONG, AGAIN, KEPT], ['Try again']], where)
+        assert.deepEqual(await says(page, kind), [[WENT_WRONG, AGAIN, KEPT], buttons], where)
         await looksRight(page, kind, look, where)
         await shot(page, `failed-${kind}`, look)
         await button(page, kind, 'Try again').click()
         while (server.scans < 2) await later(50)
-        assert.deepEqual(await says(page, kind), [[WENT_WRONG, AGAIN, KEPT], ['Try again']], `${where}: sent again`)
+        assert.deepEqual(await says(page, kind), [[WENT_WRONG, AGAIN, KEPT], buttons], `${where}: sent again`)
         assert.deepEqual(pageErrors(page), [], where)
       })
     })),
@@ -94,6 +113,35 @@ export const check = async () => {
         await cardOf(page, kind).getByText('No free AI scans left').waitFor()
         assert.deepEqual((await says(page, kind))[1], OUT[kind], where)
         assert.deepEqual([server.scans, await page.locator('.menu-result').count()], [1, 0], where)
+      })
+    }),
+
+    // Away and back while the last free scan runs: the count read then includes the scan the server
+    // is holding. It fails and is released, and the card must not say none are left.
+    ...kinds.map((kind) => async () => {
+      const where = `left and came back, ${kind}`
+      let reads = 0
+      const server = scanCounter({
+        allowance: allowance(kind),
+        used: allowance(kind) - 1,
+        answer: () => later(4000).then(() => {
+          server.rows.at(-1).counted = false
+          return BUSY
+        }),
+      })
+      const count = server.routes['HEAD /rest/v1/menu_scan_usage']
+      server.routes['HEAD /rest/v1/menu_scan_usage'] = (request) => {
+        if (server.rows.some((row) => row.counted)) reads++
+        return count(request)
+      }
+      await withApp({ account: account(kind), routes: server.routes }, async (page) => {
+        await scan(page, kind)
+        while (!server.scans) await later(50)
+        await later(300)
+        await leaveAndComeBack(page)
+        while (!reads) await later(50)
+        const [words, buttons] = await says(page, kind)
+        assert.deepEqual([words, buttons.includes('Try again'), server.left()], [[WENT_WRONG, AGAIN, KEPT], true, 1], where)
       })
     }),
 

@@ -55,9 +55,10 @@ test('server failures say what went wrong in plain words, with a next step', () 
   const upstream = f.scanRequestFailure('menu', { message: 'Gemini 503 upstream', code: 'upstream_error' }, true)
   assert.equal(upstream.title, "The scan didn't go through")
   assert.doesNotMatch(upstream.detail, DEV_WORDS)
-  // Ours, so neither the words nor a button point at the photo (#1011).
+  // Ours, so the words don't point at the photo (#1011). The AI gave nothing usable, which the photo can cause, so another one is offered.
   assert.equal(upstream.detail, 'Something went wrong on our side. Try again in a moment.')
-  assert.equal(upstream.anotherPhoto, false)
+  assert.equal(upstream.anotherPhoto, true)
+  assert.equal(f.scanRequestFailure('menu', { message: 'x', code: 'server_error' }, true).anotherPhoto, false)
   assert.equal(upstream.retrySame, true)
   assert.equal(upstream.scanKept, true)
 

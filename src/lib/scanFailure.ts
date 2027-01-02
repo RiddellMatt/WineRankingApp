@@ -141,7 +141,8 @@ function serverFailure(mode: ScanFailureMode, error: ScanRequestError): ScanFail
   return {
     title: "The scan didn't go through",
     detail: scanErrorMessage(error.message, error.code),
-    anotherPhoto: false,
+    // The AI gave no answer the server could use: the same photo may keep failing, as a very long list can.
+    anotherPhoto: error.code === 'scan_failed' || error.code === 'upstream_error',
     retrySame: isRetryableScanError(error.code),
     scanKept: requestUsedNoScan(error),
     reason: error.code ?? 'error',

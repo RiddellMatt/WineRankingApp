@@ -46,6 +46,7 @@ import {
   limitFailure,
   noWinesFailure,
   offlineFailure,
+  requestUsedNoScan,
   scanRequestFailure,
   shelfNeedsProFailure,
   shelfUnavailableFailure,
@@ -61,7 +62,7 @@ import { MenuUpdateOffer } from './MenuUpdateOffer'
 import { ScanFailedCard } from './ScanFailedCard'
 import { menuMatchShareInput } from '../lib/menuShare'
 import { freeScansLeft, setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
-import { giveBackScan, scanReturnsWaiting, settleScanReturns, useScanReturnPending } from '../lib/scanReturns'
+import { giveBackScan, recountScans, scanReturnsWaiting, settleScanReturns, useScanReturnPending } from '../lib/scanReturns'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
 import { SCREENSHOT_MENU_EVENT } from '../lib/screenshotMode'
 import { MENU_SCAN_CONFIG } from '../config'
@@ -417,6 +418,11 @@ export function MenuScan({
         name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed',
         props: { reason: failure.reason },
       })
+      // Before the card is chosen, so it doesn't say none are left when the server has released this one.
+      if (!pro && userId && scanError && !scanError.lost && requestUsedNoScan(scanError)) {
+        await recountScans(userId)
+        if (controller.signal.aborted) return
+      }
       if (scanError?.lost) {
         failure.scanKept = await giveBack(failure.reason)
         if (controller.signal.aborted) return

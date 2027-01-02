@@ -147,6 +147,16 @@ async function readCount(userId: string): Promise<void> {
   })())
 }
 
+/**
+ * For a failed scan that is known not to count. The count may have been read while
+ * the server still held it, as on coming back to the app, so it is read again.
+ * The card waits only when it would otherwise say that none are left.
+ */
+export async function recountScans(userId: string): Promise<void> {
+  const read = readCount(userId)
+  if (freeScansLeft(userId) === 0) await within(RETURN_WAIT_MS, read)
+}
+
 /** What `promise` gives, or undefined after `ms`. It carries on either way. */
 function within<T>(ms: number, promise: Promise<T>): Promise<T | undefined> {
   return withTimeLimit(ms, () => promise).catch(() => undefined)

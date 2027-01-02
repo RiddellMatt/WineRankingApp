@@ -71,7 +71,8 @@ for (const code of ['upstream_error', 'scan_failed', 'server_error', 'bad_reques
       (kind, left) => request(kind, { message: "Couldn't read that photo. Try again.", code, lost: false }, left === 'pro'),
       (kind, left) => left === 'none'
         ? [[WENT_WRONG, OURS, NONE, KEPT], OUT[kind]]
-        : [[WENT_WRONG, `${OURS} Try again in a moment.`, ...(left === 'some' ? [KEPT] : [])], [AGAIN]],
+        // The AI's own failure may be the photo's doing, so another one is offered too.
+        : [[WENT_WRONG, `${OURS} Try again in a moment.`, ...(left === 'some' ? [KEPT] : [])], code === 'upstream_error' || code === 'scan_failed' ? [PHOTO, AGAIN] : [AGAIN]],
     )
   })
 }

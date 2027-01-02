@@ -26,7 +26,7 @@ import { chooseAiScan } from '../lib/aiScanConsentSync'
 import { AiScanConsentSheet, AiScanOffLine, type AiScanAnswer } from './AiScanConsentSheet'
 import { ScanFailedCard } from './ScanFailedCard'
 import { freeScansLeft, setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
-import { giveBackScan, scanReturnsWaiting, settleScanReturns, useScanReturnPending } from '../lib/scanReturns'
+import { giveBackScan, recountScans, scanReturnsWaiting, settleScanReturns, useScanReturnPending } from '../lib/scanReturns'
 import {
   baselineFromAiLabel,
   reportLabelScanCorrection,
@@ -750,6 +750,11 @@ export function WineForm({
           if (retry && err.code === 'pro_required' && !pro) showFailure(file, labelNoneLeftFailure())
           else await runBasicScan(file)
           return
+        }
+        // Before the card is chosen, so it doesn't say none are left when the server has released this one.
+        if (!pro && userId && !err.lost && requestUsedNoScan(err)) {
+          await recountScans(userId)
+          if (controller.signal.aborted) return
         }
         if (isLabelNetworkError(err.code, online)) {
           const kept = err.lost ? await giveBack(labelNetworkFailure(online).reason) : requestUsedNoScan(err)
