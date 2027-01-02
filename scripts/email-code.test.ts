@@ -10,6 +10,8 @@ import { createServer } from 'vite'
 import type { useAuth } from '../src/context/AuthContext.tsx'
 import type { AnalyticsEvent } from '../src/lib/analytics.ts'
 import { COULD_NOT_REACH, EMAIL_NOT_CONFIRMED, GUEST_FAILED, RESET_CODE_FAILED, friendlyEmailCodeError, isSamePassword, secondsUntilNextEmail } from '../src/lib/supabaseConfig.ts'
+import { CODE_SAVED_NOTHING } from '../src/lib/emailCode.ts'
+import { cellarCacheKey, cellarOutboxKey } from '../src/lib/cellarSync.ts'
 import { confirmEmail } from './harness/confirmEmail.mjs'
 
 const CODE = 'decanti.email-code.v1'
@@ -23,10 +25,19 @@ let slow = ''
 let silent = ''
 /** Requests whose address ends like this get the answer the server had at once, but only when `until` has passed. */
 let held: { path: string; until: Promise<unknown> } | null = null
+/** The sessions ended on the server, as account and scope. */
+const ended: string[] = []
+/** The next session stored on the phone is refused, as when it is full. */
+let refuseSession = false
+let logoutFails = false
 const localStorage = {
   getItem: (k: string) => store.get(k) ?? null,
   setItem: (k: string, v: string) => {
     if (full && k === CODE) throw new Error('QuotaExceededError')
+    if (refuseSession && k === SESSION) {
+      refuseSession = false
+      throw new Error('QuotaExceededError')
+    }
     store.set(k, v)
   },
   removeItem: (k: string) => void store.delete(k),
@@ -54,7 +65,12 @@ globalThis.fetch = async (input, init) => {
   }
   if (init?.method === silent) await new Promise(() => {})
   if (init?.method === slow) await new Promise((resolve) => setTimeout(resolve, 300))
-  if (url.endsWith('/logout')) return new Response(null, { status: 204 })
+  if (url.includes('/logout?')) {
+    const { sub } = JSON.parse(Buffer.from(headers.authorization!.split('.')[1]!, 'base64url').toString()) as { sub: string }
+    ended.push(`${sub} ${new URL(url).searchParams.get('scope')}`)
+    if (logoutFails) throw new TypeError('Failed to fetch')
+  }
+  if (url.includes('/logout')) return new Response(null, { status: 204 })
   const answer = mail.handle({ method: init?.method ?? 'GET', url, headers, body: init?.body ? JSON.parse(String(init.body)) : null })
   if (!answer) throw new TypeError('Failed to fetch')
   if (held && url.endsWith(held.path)) await held.until
@@ -110,10 +126,13 @@ beforeEach(async () => {
   slow = ''
   silent = ''
   held = null
+  refuseSession = false
+  logoutFails = false
   await getSupabase().auth.initialize()
   await getSupabase().auth.signOut({ scope: 'local' }).catch(() => {})
   store.clear()
   seen.length = 0
+  ended.length = 0
   claimed.clear()
   mail = confirmEmail({ clock: Date.now })
 })
@@ -255,6 +274,91 @@ test('a guest stays the same guest until the code, then the same person with a l
   assert.deepEqual([app.auth.isGuest, app.auth.user?.id, app.auth.user?.email, app.auth.emailCode, kept()], [false, GUEST.id, 'gus@example.com', null, null])
   assert.deepEqual(names(), ['signed_up', 'email_code_sent', 'email_code_verified'])
   assert.equal(mail.find('gus@example.com')!.password, 'secret-gus')
+  app.close()
+})
+
+/** All the phone keeps but the note about the code, which may change. */
+const phone = () => Object.fromEntries([...store].filter(([key]) => key !== CODE))
+/** A guest with wines and a change waiting to be sent, on the code screen, and a code that is not theirs. */
+async function guestWithOtherCode() {
+  const app = await openGuest()
+  store.set(cellarCacheKey(GUEST.id), '[{"id":"wine-1"}]')
+  store.set(cellarOutboxKey(GUEST.id), '[{"op":"delete","id":"wine-2"}]')
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  assert.equal(mail.otherAccount('other', 'gus@example.com', 'secret-other').status, 200)
+  await later()
+  mail.asked.length = 0
+  seen.length = 0
+  return { app, code: mail.code('gus@example.com')!, before: phone() }
+}
+
+for (const reachable of [true, false]) test(`an accepted code only ever saves the guest who is on this phone${reachable ? '' : ', also when the other session cannot be ended'}`, async () => {
+  const { app, code, before } = await guestWithOtherCode()
+  logoutFails = !reachable
+  const announced: string[] = []
+  const { data } = getSupabase().auth.onAuthStateChange((event, next) => void announced.push(`${event} ${next?.user.id}`))
+  await later()
+  announced.length = 0
+  assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', code), { status: 'error', message: CODE_SAVED_NOTHING })
+  await later()
+  data.subscription.unsubscribe()
+  assert.deepEqual([app.auth.isGuest, app.auth.user?.id, app.auth.loading, app.auth.away, app.auth.endedNotice], [true, GUEST.id, false, null, null])
+  assert.deepEqual([phone(), announced, names()], [before, [], []], 'the session, wines and queue as they were; nothing announced or counted')
+  assert.deepEqual([asked('PUT user'), mail.find('other')!.password, mail.find(GUEST.id)!.password], [[], 'secret-other', 'secret-gus'])
+  assert.deepEqual(ended, ['other local'])
+  // Nothing leads back to that address, also after a restart.
+  assert.equal(app.auth.emailCode, null)
+  const again = (app.close(), await open())
+  assert.deepEqual([again.auth.isGuest, again.auth.user?.id, again.auth.emailCode], [true, GUEST.id, null])
+  mail.minute()
+  assert.deepEqual(await again.auth.sendEmailCode('guest_save', 'gus@example.com'), { status: 'error', message: 'There is already an account with this email. Sign in instead.' })
+  assert.equal((await again.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')).error, 'There is already an account with this email. Sign in instead.')
+  // The way the message names works.
+  assert.deepEqual(await again.auth.saveGuestWithEmail('gus@work.example', 'secret-gus'), { error: null, needsConfirmation: true })
+  assert.deepEqual(await again.auth.verifyEmailCode('guest_save', 'gus@work.example', mail.code('gus@work.example')!), { status: 'ok' })
+  await later()
+  assert.deepEqual([again.auth.isGuest, again.auth.user?.id, again.auth.user?.email], [false, GUEST.id, 'gus@work.example'])
+  again.close()
+})
+
+test('an accepted code that saved nobody here, its answer lost, leaves the guest as they were', async () => {
+  const { app, code, before } = await guestWithOtherCode()
+  mail.next['POST verify'] = 'lost'
+  assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', code), { status: 'error', message: COULD_NOT_REACH })
+  assert.deepEqual(phone(), before)
+  assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', code), { status: 'error', message: RESET_CODE_FAILED })
+  await later()
+  assert.deepEqual([app.auth.isGuest, app.auth.user?.id, names(), asked('PUT user')], [true, GUEST.id, [], []])
+  app.close()
+})
+
+test('a guest who left before the answer came is not signed in again by it', async () => {
+  const app = await openGuest()
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  let answer = () => {}
+  held = { path: '/auth/v1/verify', until: new Promise<void>((resolve) => (answer = resolve)) }
+  const entering = app.auth.verifyEmailCode('guest_save', 'gus@example.com', mail.code('gus@example.com')!)
+  await later()
+  await app.auth.signOut()
+  seen.length = 0
+  answer()
+  assert.deepEqual(await entering, { status: 'error', message: GUEST_FAILED })
+  await later()
+  assert.deepEqual([app.auth.user, store.has(SESSION), names(), kept()], [null, false, [], null])
+  app.close()
+})
+
+test('an accepted code whose session this phone could not store saves the account on the next try', async () => {
+  const app = await openGuest()
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  const code = mail.code('gus@example.com')!
+  refuseSession = true
+  assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', code), { status: 'error', message: GUEST_FAILED })
+  await later()
+  assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', code), { status: 'ok' })
+  await later()
+  assert.deepEqual([app.auth.isGuest, app.auth.user?.id, storedUser().email, mail.find(GUEST.id)!.password], [false, GUEST.id, 'gus@example.com', 'secret-gus'])
+  assert.deepEqual(names().filter((name) => name === 'email_code_verified').length, 1)
   app.close()
 })
 

@@ -9,7 +9,7 @@ import { OAUTH_CANCEL_EVENT, OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../l
 import { APPLE_SIGN_IN_CANCELLED, hasNativeAppleSignIn } from '../lib/appleSignIn'
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
-import { CODE_WAIT_SECONDS, secondsToWait, type EmailCodeFlow } from '../lib/emailCode'
+import { CODE_SAVED_NOTHING, CODE_WAIT_SECONDS, secondsToWait, type EmailCodeFlow } from '../lib/emailCode'
 import { COULD_NOT_REACH, EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED, RESET_CODE_FAILED } from '../lib/supabaseConfig'
 import { fitNotice } from '../lib/noticeRoom'
 import { holdOfflineRoom } from '../lib/offlineRoom'
@@ -356,7 +356,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
     if (!wentThrough(result)) {
       // A new address keeps its digits when only the connection or the server failed.
-      const wrong = result.status === 'error' && (!confirmingEmail || result.message === RESET_CODE_FAILED)
+      const wrong = result.status === 'error' && (!confirmingEmail || result.message === RESET_CODE_FAILED || result.message === CODE_SAVED_NOTHING)
       setCodeStatus(wrong ? 'wrong' : 'idle')
       if (wrong) setCodeAttempt((n) => n + 1)
       if (wrong && confirmingEmail) setCode('')
