@@ -32,28 +32,9 @@ appId: com.northline.decanti
 # Tapping outside the field puts the keyboard away.
 - tapOn: "Add wine"
 - tapOn: "Red"
-- repeat:
-    times: 10
-    while:
-      notVisible:
-        text: "Write a note"
-        above: "Add to cellar"
-    commands:
-      - swipe:
-          start: "50%,60%"
-          end: "50%,40%"
-          duration: 1500
-- tapOn: "Write a note"
-- tapOn:
-    text: "Anything else about this pour.*"
-    optional: true
-- inputText: "Good"
-- extendedWaitUntil:
-    visible: "Nothing is called this"
-    timeout: 2500
-    optional: true
-- takeScreenshot: note
-- tapOn: "Add wine"
+# Maestro's `above` compares top edges only, and counts a row that is scrolled under "Add to cellar" as
+# visible: a tap on it lands on the button and saves the wine (build 6b38a7cb). So each row is tapped only
+# once something further down the form has its top above the button's: the row is then wholly clear.
 - repeat:
     times: 10
     while:
@@ -65,30 +46,57 @@ appId: com.northline.decanti
           start: "50%,60%"
           end: "50%,40%"
           duration: 1500
+      - waitForAnimationToEnd:
+          timeout: 3000
+- tapOn: "Write a note"
+- tapOn:
+    text: "Anything else about this pour.*"
+    optional: true
+- inputText: "Good"
+- extendedWaitUntil:
+    visible: "Nothing is called this"
+    timeout: 2500
+    optional: true
+- takeScreenshot: note
+- tapOn: "Add wine"
+# Nothing is below this line, so swipe to the end of the form: there it is above the bar and stays put.
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+      - waitForAnimationToEnd:
+          timeout: 3000
 - tapOn: "More details.*"
 - repeat:
     times: 10
     while:
       notVisible:
-        text: "Where you drank it.*"
+        text: "Tried on.*"
         above: "Add to cellar"
     commands:
       - swipe:
           start: "50%,60%"
           end: "50%,40%"
           duration: 1500
+      - waitForAnimationToEnd:
+          timeout: 3000
 - tapOn: "Where you drank it.*"
 - repeat:
     times: 5
     while:
       notVisible:
-        text: "City, restaurant, or winery"
+        text: "Tried on.*"
         above: "Add to cellar"
     commands:
       - swipe:
           start: "50%,60%"
           end: "50%,40%"
           duration: 1500
+      - waitForAnimationToEnd:
+          timeout: 3000
 - tapOn: "City, restaurant, or winery"
 - inputText: "Home"
 - extendedWaitUntil:

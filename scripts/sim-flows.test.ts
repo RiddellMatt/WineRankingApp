@@ -819,6 +819,13 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
     // Maestro takes the match nearest to the anchor. A menu card behind the form has this button too, and can be nearer (run 1 of #648).
     assert.ok(!/text: "Add to cellar"\n +below: "Fortified"/.test(body), `${flow}: may tap a card behind the form`)
   }
+  // A row of the new wine's form is tapped only once something further down has cleared the save button: Maestro's
+  // `above` reads top edges, so a row's own name passes while the row is still under the button.
+  const firstWine = readFileSync(join(ROOT, 'mobile/flows/first-wine-keyboard.yaml'), 'utf8')
+  for (const [row, further] of [['Write a note', 'More details.*'], ['Where you drank it.*', 'Tried on.*'], ['City, restaurant, or winery', 'Tried on.*']]) {
+    const before = firstWine.slice(0, firstWine.indexOf(`- tapOn: "${row}"\n`))
+    assert.equal([...before.matchAll(/text: "(.*)"\n +above: "Add to cellar"/g)].at(-1)?.[1], further, row)
+  }
   // A menu wine's buttons show once it is open (#1017): each flow that taps one opens that wine by its name, in the order of the list.
   const sample = readFileSync(join(ROOT, 'src/screenshot/sampleScreens.ts'), 'utf8')
   for (const [flow, wines] of Object.entries({ 'menu-prices': 4, 'menu-cards': 5, 'menu-reminder': 2, 'menu-taste': 1, 'menu-no-type': 1 })) {

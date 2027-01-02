@@ -191,7 +191,32 @@ const shareClosed = async (page) => {
     await shareOne(page, file)
   }
 }
-const firstWine = async (page) => {
+/**
+ * The flow's `repeat` and `tapOn`: swipe up a fifth of the screen until `mark` starts higher than "Add to cellar"
+ * (Maestro's `above` reads top edges only), then tap the middle of `target`, whatever is drawn there.
+ */
+const swipeThenTap = async (page, target, mark) => {
+  await mark.waitFor({ state: 'attached' })
+  const top = async (found) => (await found.boundingBox()).y
+  const button = page.locator('.wine-form-submit')
+  for (let swipes = 0; swipes < 10 && (await top(mark)) >= (await top(button)); swipes++) await swipeUp(page)
+  await tapMiddle(page, target)
+}
+const swipeUp = async (page) => {
+  await page.locator('.wine-form-body').evaluate((body) => (body.scrollTop += innerHeight / 5))
+  await page.waitForTimeout(300)
+}
+const tapMiddle = async (page, target) => {
+  await page.waitForTimeout(600)
+  const box = await target.boundingBox()
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+}
+/** Leaves "Where you drank it" where the simulator had it: behind the bar, starting a little higher than the button. */
+const behindTheBar = async (page, row) => {
+  const under = (await row.boundingBox()).y - (await page.locator('.wine-form-submit').boundingBox()).y
+  await page.locator('.wine-form-body').evaluate((body, by) => (body.scrollTop += by), under + 5)
+}
+const firstWine = async (page, _mode, _seconds, { behind = false, rowAsMark = false } = {}) => {
   await page.evaluate(() => window.tapTab('scan'))
   await page.getByText('Type it in').waitFor()
   await page.waitForTimeout(1500)
@@ -203,15 +228,20 @@ const firstWine = async (page) => {
   await picture(page, 'first-wine-name')
   await page.getByText('Add wine', { exact: true }).click()
   await page.getByRole('radio', { name: 'Red', exact: true }).click()
-  await page.getByRole('button', { name: 'Write a note' }).click()
+  const details = page.getByRole('button', { name: /^(More|Fewer) details/ })
+  await swipeThenTap(page, page.getByRole('button', { name: 'Write a note' }), details)
   await page.getByPlaceholder(/Anything else about this pour/).click()
   await page.keyboard.type('Good')
   await page.waitForTimeout(1500)
   await picture(page, 'first-wine-note')
   await page.getByText('Add wine', { exact: true }).click()
-  await page.getByRole('button', { name: /^More details/ }).click()
-  await page.getByRole('button', { name: /^Where you drank it/ }).click()
-  await page.getByPlaceholder('City, restaurant, or winery').click()
+  for (let swipes = 0; swipes < 3; swipes++) await swipeUp(page)
+  await tapMiddle(page, details)
+  const row = page.getByRole('button', { name: /^Where you drank it/ })
+  const further = page.getByRole('button', { name: /^Tried on/ })
+  if (behind) await behindTheBar(page, row)
+  await swipeThenTap(page, row, rowAsMark ? row : further)
+  await swipeThenTap(page, page.getByPlaceholder('City, restaurant, or winery'), further)
   await page.keyboard.type('Home')
   await page.waitForTimeout(1500)
   await picture(page, 'first-wine-place')
@@ -734,6 +764,8 @@ const CASES = [
   { ...SHARE_CLOSED, name: 'no file comes', steps: async () => {}, fails: 'shared-csv:sheet-1' },
   { ...FIRST_WINE, name: 'as it is' },
   { ...FIRST_WINE, name: 'the camera button is under the tab bar', css: '.finder-shutter{transform:translateY(300px)}', fails: 'add-tab-fits', logsFail: true },
+  { ...FIRST_WINE, name: 'a row starts out behind the bar', steps: (...args) => firstWine(...args, { behind: true }) },
+  { ...FIRST_WINE, name: 'a row behind the bar is tapped as soon as its top is above the button’s', steps: (...args) => firstWine(...args, { behind: true, rowAsMark: true }), fails: 'form-keyboard:place' },
   { ...FIRST_WINE, name: 'no keyboard comes up', keyboard: 0, fails: 'form-keyboard:name' },
   { ...FIRST_WINE, name: 'something covers the name', css: '.name-field{position:relative}.name-field:focus-within::after{content:"";position:absolute;inset:0;background:#fff}', fails: 'form-keyboard:name', logsFail: true },
   { ...FIRST_WINE, name: 'the rating is out of view', css: '.form-ratings-quick{position:relative;top:-600px}', fails: 'rate-it', logsFail: true },
