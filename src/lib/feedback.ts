@@ -70,6 +70,16 @@ export function showError(message: string, error?: unknown): void {
   showToast(message, 'error')
 }
 
+/**
+ * Counts each question answered yes. Work that only hears that someone else's
+ * question is over compares two readings to tell a yes from a no.
+ */
+let agreed = 0
+
+export function agreedCount(): number {
+  return agreed
+}
+
 export function askConfirm(options: {
   title: string
   message?: string
@@ -91,7 +101,10 @@ export function askConfirm(options: {
       cancelLabel: options.cancelLabel ?? 'Cancel',
       destructive: options.destructive ?? false,
       focusCancel: options.focusCancel ?? false,
-      resolve,
+      resolve: (ok) => {
+        if (ok) agreed += 1
+        resolve(ok)
+      },
     })
   })
 }
