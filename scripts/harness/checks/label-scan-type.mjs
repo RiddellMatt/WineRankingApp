@@ -58,6 +58,9 @@ async function openForm(page, list = 'cellar') {
 }
 async function closeForm(page) {
   await page.keyboard.press('Escape')
+  // It asks, unless nothing was read or typed.
+  const discard = page.getByRole('alertdialog').getByRole('button', { name: 'Discard' })
+  await discard.click({ timeout: 1500 }).catch(() => {})
   await nameField(page).waitFor({ state: 'detached' })
 }
 async function pickLabel(page, lines = ['x']) {
