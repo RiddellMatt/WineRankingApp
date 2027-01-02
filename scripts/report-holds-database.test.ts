@@ -623,7 +623,7 @@ test('the reports are saved in a call of their own, before any photo is looked u
   assert.match(reports.join(), /Report hold not finished: list/)
 })
 
-test('the reported wine is gone before either account: the record, the name and the profile photo are held, and no other wine', async () => {
+test('a report with wine_removed: the record, the name and the profile photo are held', async () => {
   // From the dashboard, the reported account's name goes with it.
   for (const [how, name] of [[() => deletes(REPORTER), 'SECRETNAME'], [() => deletes(REPORTED), 'SECRETNAME'], [() => deletesByHand(REPORTER), 'SECRETNAME'], [() => deletesByHand(REPORTED), null]] as const) {
     await setUp()

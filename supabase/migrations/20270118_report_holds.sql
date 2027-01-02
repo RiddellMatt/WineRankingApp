@@ -64,8 +64,7 @@ insert into storage.buckets (id, name, public)
 values ('report-holds', 'report-holds', false)
 on conflict (id) do update set public = false;
 
--- True: the report was about a wine, and that wine is gone. So it isn't taken for a
--- report about the whole account, which names no wine either.
+-- True: the report was about a wine, not the account, and that wine is no longer there.
 alter table public.user_reports add column if not exists wine_removed boolean not null default false;
 
 create or replace function private.note_removed_wine()

@@ -24,7 +24,7 @@ Ban the account that shared it first (Authentication > Users > the account > Ban
 
 ## Kept after a deletion
 
-When either account of a report is deleted, the report is kept for 90 days from that day, then deleted by the daily clean-up. Kept are the report, the account's name and profile photo, and the reported wine's name, winery, notes, place and photos. A report about the account itself keeps the same of all its wines. If the reported wine was removed before (`wine_removed` is true), no wine is kept. Nothing else of the account is. Only Matt opens it, as with `evidence`; no AI session does.
+When either account of a report is deleted, the report is kept for 90 days from that day, then deleted by the daily clean-up. Kept are the report, the account's name and profile photo, and the reported wine's name, winery, notes, place and photos. A report about the account itself keeps the same of all its wines. `wine_removed` is true when the report was about a wine, not the account, and that wine is no longer there. Nothing else of the account is. Only Matt opens it, as with `evidence`; no AI session does.
 
 Open ones, in Supabase, SQL Editor:
 
