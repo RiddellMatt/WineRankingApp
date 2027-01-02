@@ -44,6 +44,7 @@ export const check = async () => {
     await startSignIn(page, button)
     await cancelSignIn(page, before)
     await tap(page, 'Not now')
+    await tap(page, 'Discard')
     await page.locator('.tabs-dock button').first().click()
     assert.deepEqual([await shownCellar(page), await savedUser(page), exchanged], [cellar, USER_ID, []])
   }))))

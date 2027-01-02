@@ -59,6 +59,13 @@ test('unsaved text asks first, once for the whole stack, and nothing moves until
   assert.deepEqual([both.asked, both.log.at(-1)], [[['Discard your changes?', ...words]], 'go'])
 })
 
+test('a form can say something else under the question, read when it is asked; over another one it is the usual (#696)', async () => {
+  let message = 'too early'
+  const form = { unsaved: () => { message = "This wine isn't in your cellar yet."; return true }, discardTitle: 'Discard this wine?', discardMessage: () => message }
+  assert.deepEqual((await tapOver({ form, pro: {} })).asked, [['Discard this wine?', "This wine isn't in your cellar yet.", 'Discard', 'Keep editing']])
+  assert.deepEqual((await tapOver({ form, save: { unsaved: yes } })).asked, [['Discard your changes?', "What you've entered won't be saved.", 'Discard', 'Keep editing']])
+})
+
 test('a purchase that began while it asked is not cut off (#657)', async () => {
   let paying = false
   const { log } = await tapOver({ form: { unsaved: yes }, pro: { busy: () => paying } }, { answer: true, during: () => (paying = true) })
