@@ -839,6 +839,9 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
     const before = firstWine.slice(0, firstWine.indexOf(`- tapOn: "${row}"\n`))
     assert.equal([...before.matchAll(/text: "(.*)"\n +above: "Add to cellar"/g)].at(-1)?.[1], further, row)
   }
+  // Delete starts behind the wine sheet's pinned buttons too: tapped only once the message has gone and the sheet is swiped.
+  const expired = readFileSync(join(ROOT, 'mobile/flows/expired-guest.yaml'), 'utf8')
+  assert.match(expired.slice(0, expired.indexOf('- tapOn: "Delete Simulator Red"\n')), /notVisible: "Saved on this phone\.\*"[\s\S]*- swipe:\n +start: "50%,60%"\n +end: "50%,40%"/)
   // A menu wine's buttons show once it is open (#1017): each flow that taps one opens that wine by its name, in the order of the list.
   const sample = readFileSync(join(ROOT, 'src/screenshot/sampleScreens.ts'), 'utf8')
   for (const [flow, wines] of Object.entries({ 'menu-prices': 4, 'menu-cards': 5, 'menu-reminder': 2, 'menu-taste': 1, 'menu-no-type': 1 })) {

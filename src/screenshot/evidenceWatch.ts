@@ -101,7 +101,7 @@ function leaving(page: HTMLElement, title: string): boolean {
 }
 
 /** Why the control can't be seen and tapped, at its middle and near each edge, or null. */
-function unreachable(el: HTMLElement | null, name: string): string | null {
+function unreachable(el: HTMLElement | null, name: string, drawn = el): string | null {
   if (!el) return `no ${name}`
   const box = el.getBoundingClientRect()
   const area = clearArea()
@@ -109,8 +109,10 @@ function unreachable(el: HTMLElement | null, name: string): string | null {
   if (box.top < area.top - 0.5) return `${name} is ${(area.top - box.top).toFixed(1)}px under the status bar`
   if (box.left < -0.5 || box.right > innerWidth + 0.5) return `${name} runs off the side`
   if (opacityOf(el) < 0.1) return `${name} is invisible`
-  const [midX, midY] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2]
-  const points = [[midX, midY], [midX, box.top + 3], [midX, box.bottom - 3], [box.left + 3, midY], [box.right - 3, midY]]
+  // Paint is looked for on what is `drawn`, where a control's tap area is larger than that.
+  const shown = seeing && drawn ? drawn.getBoundingClientRect() : box
+  const [x0, y0] = [(shown.left + shown.right) / 2, (shown.top + shown.bottom) / 2]
+  const points = [[x0, y0], [x0, shown.top + 3], [x0, shown.bottom - 3], [shown.left + 3, y0], [shown.right - 3, y0]]
   // A grabber's tap area may reach over the top of the title under it.
   if (el.matches('h2')) points.splice(1, 1)
   for (const [x, y] of points) {
@@ -619,8 +621,11 @@ function sheets(): Reading[] {
   }
 
   const wine = one('.wine-detail-sheet')
-  if (wine && !share && !shop && !one('.confirm-sheet')) {
-    readings.push({ check: 'wine-details', problems: [unreachable(one('.wine-detail-name', wine), 'the name'), unreachable(one('.sheet-close', wine), 'Close'), ...all('.wine-detail-footer button', wine).map((b) => unreachable(b, `"${b.getAttribute('aria-label') ?? b.textContent}"`))] })
+  // A badge or a level comes down over the top of the sheet, and goes again.
+  if (wine && !share && !shop && !one('.confirm-sheet') && !passing('.badge-toast, .xp-toast')) {
+    // Close's tap area reaches under the fade below the header; its disc doesn't.
+    const close = one('.sheet-close', wine)
+    readings.push({ check: 'wine-details', problems: [unreachable(one('.wine-detail-name', wine), 'the name'), unreachable(close, 'Close', (close && one('.sheet-close-disc', close)) ?? close), ...all('.wine-detail-footer button', wine).map((b) => unreachable(b, `"${b.getAttribute('aria-label') ?? b.textContent}"`))] })
   }
 
   const tiers = one('.badge-tiers-modal')
@@ -1061,16 +1066,25 @@ function sharedImport(): Reading[] {
 
 // ---------------------------------------------------------------- #1016, #939
 
+/** A notice at this selector is up. These go by themselves after a few seconds, so what lies under one is measured then. */
+const passing = (notices: string) => one(notices) !== null
+
 /** The Add tab as it opens: all of it, without scrolling. */
 function addTab(): Reading[] {
   const frame = one('.finder:not(.is-compact)')
   if (!frame || one('.modal-backdrop') || one('[role="dialog"]')) return []
+  // Results or a failed scan under the frame make a longer tab, which is meant to scroll: it isn't as it opens.
+  if (one('.menu-results') || one('.scan-failed')) return []
+  // Not the offline pill or an offer that waits: those stay, so the buttons have to be clear of them.
+  if (passing('.toast:not(.floating-offer .toast), .badge-toast, .xp-toast')) return []
+  // Menu and Shelf have no "Type it in". With neither pressed, it is looked for.
+  const typed = !['Menu', 'Shelf'].includes(one('.finder-modes [aria-pressed="true"]', frame)?.textContent?.trim() ?? '')
   const page = document.scrollingElement
   return [{
     check: 'add-tab-fits',
     problems: [
       unreachable(one('.finder-shutter', frame), 'the camera button'),
-      unreachable(all('.finder-side', frame).find((b) => b.textContent?.includes('Type it in')) ?? null, '"Type it in"'),
+      typed && unreachable(all('.finder-side', frame).find((b) => b.textContent?.includes('Type it in')) ?? null, '"Type it in"'),
       (scrollerOf(frame) || (page && page.scrollHeight > innerHeight + 1)) && 'the Add tab scrolls',
     ],
   }]

@@ -255,7 +255,7 @@ DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under 
 | --- | --- |
 | `shared-<type>:sheet-<n>` | A shared file's preview lists exactly its two wines, with the add button clear of the tab bar, and it is the first time the import opens for that file |
 | `shared-<type>:delivered`, `:inbox-empty` (`DECANTI_DATA`) | The app took the file in, and shortly after no copy is in its Inbox folders |
-| `add-tab-fits` | The Add tab as it opens: the camera button and "Type it in" are clear of the tab bar, and it doesn't scroll |
+| `add-tab-fits` | The Add tab as it opens: the camera button (and under Label "Type it in") is clear of the tab bar, the offline pill and anything else that stays, and it doesn't scroll. Not read with results or a failed scan below, or while a toast or badge is up |
 | `form-keyboard:<name, note or place>` | The field being typed in, in the wine form, is whole above the keyboard and not covered. The save button isn't measured: the app hides it while the keyboard is up |
 | `rate-it` | Editing a wine, with no keyboard: the whole rating is inside the form's visible part |
 | `ranking-open`, `ranking-middle`, `ranking-end`, `ranking-momentum` | The fade is there while choices are below, leaves the first choice clear, and is gone at the last one; it isn't see-through or behind the choices. `ranking-momentum` needs the list to glide at least 20px further than the finger moved, over at least 50 ms, up to the last choice: a run where it never does fails. "Not now" can be tapped |

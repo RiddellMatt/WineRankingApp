@@ -228,8 +228,8 @@ const swipeThenTap = async (page, target, mark) => {
   for (let swipes = 0; swipes < 10 && (await top(mark)) >= (await top(button)); swipes++) await swipeUp(page)
   await tapMiddle(page, target)
 }
-const swipeUp = async (page) => {
-  await page.locator('.wine-form-body').evaluate((body) => (body.scrollTop += innerHeight / 5))
+const swipeUp = async (page, sheet = '.wine-form-body') => {
+  await page.locator(sheet).evaluate((body) => (body.scrollTop += innerHeight / 5))
   await page.waitForTimeout(300)
 }
 const tapMiddle = async (page, target) => {
@@ -415,6 +415,9 @@ const expiredGuest = async (page, mode, seconds) => {
   await savedAndDone(page)
   await press(details(page, 'Simulator Red'))
   await picture(page, 'expired-guest-details')
+  // As the flow: the message gone, then the sheet swiped to its end, a fifth of the screen at a time.
+  await page.getByText(/^Saved on this phone/).waitFor({ state: 'detached' })
+  for (let swipes = 0; swipes < 2; swipes++) await swipeUp(page, '.wine-detail-body')
   await press(page.getByRole('button', { name: 'Delete Simulator Red' }))
   await press(page.getByRole('button', { name: 'Remove', exact: true }))
   await details(page, 'Simulator Red').waitFor({ state: 'detached' })
@@ -795,6 +798,8 @@ const CASES = [
   { ...SHARE_CLOSED, name: 'no file comes', steps: async () => {}, fails: 'shared-csv:sheet-1' },
   { ...FIRST_WINE, name: 'as it is' },
   { ...FIRST_WINE, name: 'the camera button is under the tab bar', css: '.finder-shutter{transform:translateY(300px)}', fails: 'add-tab-fits', logsFail: true },
+  { ...FIRST_WINE, name: '"Type it in" is under the tab bar', css: '.finder-side:last-child{transform:translateY(300px)}', fails: 'add-tab-fits', logsFail: true },
+  { ...FIRST_WINE, name: 'the Add tab scrolls', css: '.scan-hub{padding-bottom:400px}', fails: 'add-tab-fits', logsFail: true },
   { ...FIRST_WINE, name: 'a row starts out behind the bar', steps: (...args) => firstWine(...args, { behind: true }) },
   { ...FIRST_WINE, name: 'a row behind the bar is tapped as soon as its top is above the button’s', steps: (...args) => firstWine(...args, { behind: true, rowAsMark: true }), fails: 'form-keyboard:place' },
   { ...FIRST_WINE, name: 'no keyboard comes up', keyboard: 0, fails: 'form-keyboard:name' },
@@ -810,6 +815,7 @@ const CASES = [
   { ...EXPIRED_SOON, name: 'closing the app signs the guest out', loseWhenClosed: 'auth-token', fails: 'reopened:2', logsFail: true },
   { ...EXPIRED_SOON, name: 'the phone keeps no copy of the cellar', loseWhenClosed: 'cellar-cache', fails: 'kept:2:0:Simulator-Red' },
   { ...EXPIRED_SOON, name: 'the guest is no guest once the app is opened again', noGuestWhenReopened: true, fails: 'guest', logsFail: true },
+  { ...EXPIRED_SOON, name: 'the sheet header’s fade lies over Close', css: '.wine-detail-header::after{inset:0!important;height:auto!important;background:var(--surface)!important}', fails: 'wine-details', logsFail: true },
   { ...EXPIRED_SOON, name: 'the removal is never sent', app: 'never sends the removal', says: /"Simulator Red" was removed 0 times, not once/ },
   { ...EXPIRED_SOON, name: 'the removal is sent twice', app: 'removes it twice', says: /"Simulator Red" was removed 2 times, not once/ },
   { ...EXPIRED_SOON, name: 'the session does not run out', modes: { 'drop&until=expired': 'drop' }, seconds: 600, fails: 'reopened:2:expired' },
