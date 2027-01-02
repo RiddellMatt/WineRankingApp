@@ -33,3 +33,8 @@ verify_jwt = false
 
 [functions.top-list]
 verify_jwt = false
+
+# Run by hand from the dashboard, never by the app. The function checks
+# x-evidence-secret against HOLD_EVIDENCE_SECRET.
+[functions.hold-evidence]
+verify_jwt = false
