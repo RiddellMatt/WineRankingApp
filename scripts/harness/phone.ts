@@ -5,14 +5,17 @@
  * notes the address, and index.mjs reports it closed or delivers the redirect.
  * It also answers for Google's consent (`privacyOptions`), but never shows an ad:
  * with `ads` the app asks for them as on a phone, and the requests are only noted.
+ * Files another app shared are the ones in `files`, and only those (#940).
  * Everything else on the phone keeps its web version, and Apple's own
  * sheet is missing, as on Android and older iOS builds, unless asked for with
  * `appleSheet` (then each one waits in `appleSheets` for a check to answer it).
  */
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { AdMob as WebAdMob } from '@capacitor-community/admob/dist/esm/index.js'
+import { Filesystem as WebFilesystem } from '@capacitor/filesystem/dist/esm/index.js'
 
 export * from '@capacitor-community/admob/dist/esm/index.js'
+export * from '@capacitor/filesystem/dist/esm/index.js'
 
 interface HarnessPhone {
   platform: 'ios' | 'android'
@@ -35,6 +38,10 @@ interface HarnessPhone {
   adCalls: string[]
   /** What each of Apple's sheets was asked for, oldest first. Null: a build without the sheet. */
   appleSheets: unknown[] | null
+  /** The copies iOS made of files shared to the app: address to base64 (`shareFile` in index.mjs). */
+  files?: Record<string, string>
+  /** The address a cold start was for. As in Capacitor, both ways to hear of it give it. */
+  launchUrl?: string
   /** Ends the one that is up: with what the plugin returns, or closed by the person. */
   endAppleSheet?: (answer?: object) => void
 }
@@ -50,6 +57,8 @@ phone.fire = (event, data) => listeners.get(event)?.forEach((listener) => listen
 async function addListener(event: string, listener: (data: unknown) => void) {
   const heard = listeners.get(event) ?? new Set()
   listeners.set(event, heard.add(listener))
+  // Kept until someone listens, then gone (`retainUntilConsumed` in Capacitor's App plugin).
+  if (event === 'appUrlOpen' && phone.launchUrl && heard.size === 1) listener({ url: phone.launchUrl })
   return { remove: async () => void heard.delete(listener) }
 }
 
@@ -74,12 +83,35 @@ window.open = (url) => {
 
 export const App = {
   addListener,
-  getLaunchUrl: async () => undefined,
+  getLaunchUrl: async () => (phone.launchUrl ? { url: phone.launchUrl } : undefined),
   getInfo: async () => {
     if (phone.build === null) throw new Error('No app info')
     return { name: 'Decanti', id: 'harness', version: '1.0', build: phone.build }
   },
 }
+
+/** The shared copies, as the plugin on iOS gives them: base64, and an error for one that is gone. */
+const copies: Record<string, (options: { path: string; directory?: string }) => Promise<unknown>> = {
+  stat: async ({ path }) => ({ size: atob(copyAt(path)).length }),
+  readFile: async ({ path }) => ({ data: copyAt(path) }),
+  deleteFile: async ({ path }) => {
+    copyAt(path)
+    delete phone.files?.[path]
+  },
+  readdir: async ({ path, directory }) => {
+    if (path !== 'Inbox' || directory !== 'DOCUMENTS') throw new Error('No such folder')
+    return { files: Object.keys(phone.files ?? {}).map((uri) => ({ type: 'file', uri })) }
+  },
+}
+function copyAt(path: string): string {
+  const data = phone.files?.[path]
+  if (data === undefined) throw new Error(`No file at ${path}`)
+  return data
+}
+export const Filesystem = new Proxy(WebFilesystem, {
+  get: (real, name) => (options: { path: string }) =>
+    name in copies && (options.path.startsWith('file:') || name === 'readdir') ? copies[name as string](options) : Reflect.get(real, name)(options),
+})
 
 const consentState = () => ({ status: phone.privacyOptions === 'REQUIRED' ? 'OBTAINED' : phone.privacyOptions, isConsentFormAvailable: false, canRequestAds: phone.privacyOptions !== 'UNKNOWN', privacyOptionsRequirementStatus: phone.privacyOptions })
 const consent: Record<string, () => Promise<unknown>> = {

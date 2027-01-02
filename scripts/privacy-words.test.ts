@@ -65,9 +65,9 @@ test('the policy and the delete-account page say the same about a guest account 
 })
 
 test('the policy and the delete-account page give the 90 days the database keeps a report (#1138)', () => {
-  const words = (path: string) => read(path).replace(/\s+/g, ' ')
+  const words = (path: string) => read(path).replaceAll('’', "'").replace(/\s+/g, ' ')
   assert.match(read('supabase/migrations/20270118_report_holds.sql'), /delete_after timestamptz not null default now\(\) \+ interval '90 days'/)
-  assert.ok(words('public/privacy.html').includes('we keep the report, its note and the content it is about for 90 days in a restricted store, then delete it.'))
+  assert.ok(words('public/privacy.html').includes("we keep the report and its note, the reported account's name and profile photo, and the reported wine (or all of that account's wines, if the report is about the account) for 90 days in a restricted store, then delete it."))
   assert.ok(words('public/delete-account.html').split('id="what-stays"')[1]?.includes('the report and the content it is about, for 90 days.'))
 })
 

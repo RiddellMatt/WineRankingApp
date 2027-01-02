@@ -27,6 +27,8 @@ import { setBannerAdDebug } from './lib/bannerAdDebug'
 import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/bannerAds'
 import { useUpdateRequired } from './lib/minVersion'
 import { isNativeApp } from './lib/platform'
+import { dropSharedFile, sharedFileInApp } from './lib/sharedFile'
+import { saySharedFileWaits, somethingOpen, unsaySharedFileWaits, useScreenClear, useSharedFile } from './lib/useSharedFile'
 import { notePaywallSource, setUserProperties, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
 import { keepMenuScan, menuScanSession } from './lib/menuScanSession'
 import { askStoreForPro, isStoreBillingConfigured } from './lib/revenueCat'
@@ -2233,7 +2235,8 @@ export default function App() {
   // wine form, the paywall, the upload offer or a half-typed account deletion.
   const [deletingAccount, setDeletingAccount] = useState(false)
   const otherSheetOpen = Boolean(
-    rankReveal || topShare || formOpen || paywallSource || uploadOffer || guideOpen || tasteQuiz || yearRecapOpen || deletingAccount,
+    // The import too: a shared file can open it before the profile says whether to ask (#940).
+    rankReveal || topShare || formOpen || paywallSource || uploadOffer || guideOpen || tasteQuiz || yearRecapOpen || deletingAccount || historyImportOpen,
   )
 
   useEffect(() => {
@@ -3844,7 +3847,7 @@ export default function App() {
     URL.revokeObjectURL(url)
   }
 
-  function openHistoryImport(source: 'settings' | 'empty_cellar') {
+  function openHistoryImport(source: 'settings' | 'empty_cellar' | 'shared_file') {
     track({ name: 'history_import_opened', props: { source } })
     setHistoryImportOpen(true)
   }
@@ -4150,6 +4153,39 @@ export default function App() {
     showError(resetLinkError.replace(' Ask for a new link below.', ''))
     clearResetLinkError()
   }, [appOpen, resetLinkError, clearResetLinkError])
+
+  // A file still waiting when a session ends was for the one who was in. A guest who signs in
+  // to another account is the same person (#940).
+  const sharedFileOwnerRef = useRef<{ id: string; guest: boolean } | null>(null)
+  useLayoutEffect(() => {
+    const was = sharedFileOwnerRef.current
+    sharedFileOwnerRef.current = user ? { id: user.id, guest: isGuest } : null
+    if (was && was.id !== user?.id && !(was.guest && user)) dropSharedFile()
+  }, [user, isGuest])
+
+  // A file another app shared waits until the person is in and nothing is open that it could cover (#940).
+  const sharedFile = useSharedFile()
+  const screenClear = useScreenClear(sharedFile !== null)
+  const noAccountNeeded = offlineMode || !configured
+  const sharedFileStep = sharedFileInApp({
+    launched: launchComplete,
+    account: authLoading ? 'loading' : noAccountNeeded ? 'in' : !user ? 'out' : passwordRecovery || passwordPending ? 'password' : 'in',
+    held: updateRequired || accountEnded,
+    importOpen: historyImportOpen,
+    screen: formOpen || lovedWinesOpen || paywallSource || deletingAccount ? 'covered' : screenClear,
+    cellarSettled: !cellarPending,
+  })
+  useEffect(() => {
+    if (!sharedFile) return
+    if (sharedFileStep === 'say') saySharedFileWaits(sharedFile)
+    // Right now too: what opened in this same update isn't in `screenClear` yet, such as
+    // "Bring your wines with you?" when the cellar arrives. That says so next.
+    else if (sharedFileStep === 'open' && !somethingOpen()) {
+      unsaySharedFileWaits()
+      openHistoryImport('shared_file')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedFile, sharedFileStep])
 
   if (configured && authLoading) {
     return (
@@ -4795,6 +4831,7 @@ export default function App() {
       {historyImportOpen && (
         <ImportHistorySheet
           existing={wines}
+          cellarSettled={!cellarPending}
           pro={pro}
           freeSlots={pro ? null : Math.max(0, FREE_WINE_LIMIT - triedCount(wines))}
           canHoldBack={!!cloudUser}

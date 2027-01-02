@@ -1,7 +1,7 @@
 import { App } from '@capacitor/app'
 import { parseScreenshotLink, SCREENSHOT_EVENT, SCREENSHOT_MODE } from '../lib/screenshotMode'
 import { getSupabase } from '../lib/supabase'
-import { hideNativeSplashOnce, initLaunchEpoch } from '../lib/nativeSplash'
+import { hideNativeSplashOnce, initLaunchEpoch, onLaunchComplete } from '../lib/nativeSplash'
 import { isNativeApp, nativePlatform } from '../lib/platform'
 import { loadStoredTheme, THEME_META } from '../lib/themes'
 import { completeOAuthFromUrl, listenForOAuthBrowserDismiss } from '../lib/mobileOAuth'
@@ -10,6 +10,7 @@ import { captureReferralFromUrl } from '../lib/referrals'
 import { completePasswordResetFromUrl } from '../lib/passwordRecovery'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { applyDynamicType } from '../lib/dynamicType'
+import { clearLeftoverCopies, findCopies, isFileAddress, receiveSharedFile } from '../lib/sharedFile'
 
 async function handleDeepLink(url: string): Promise<void> {
   if (SCREENSHOT_MODE) {
@@ -24,6 +25,14 @@ async function handleDeepLink(url: string): Promise<void> {
   if (await completePasswordResetFromUrl(url, true)) return
   const kind = parseMobileDeepLink(url)
   emitMobileDeepLinkEvent(kind, url)
+}
+
+/** Copies of shared files an earlier launch left behind (#940). */
+async function clearOldCopies(): Promise<void> {
+  const { id } = await App.getInfo()
+  const found = await findCopies(id)
+  // By then the file that opened the app, if one did, has come.
+  onLaunchComplete(() => void clearLeftoverCopies(found))
 }
 
 async function refreshSession(): Promise<void> {
@@ -70,15 +79,19 @@ export async function initNativeShell(): Promise<void> {
   }
 
   const launch = await App.getLaunchUrl()
-  if (launch?.url) {
+  // A shared file comes through `appUrlOpen`, which keeps it until someone listens. This address
+  // stays the same until the app closes, so after a reload it would open the file again (#940).
+  if (launch?.url && !isFileAddress(launch.url)) {
     await handleDeepLink(launch.url)
   }
 
   listenForOAuthBrowserDismiss()
 
   await App.addListener('appUrlOpen', ({ url }) => {
-    void handleDeepLink(url)
+    if (isFileAddress(url)) void receiveSharedFile(url)
+    else void handleDeepLink(url)
   })
+  if (nativePlatform() === 'ios') void clearOldCopies().catch(() => {})
 
   await App.addListener('appStateChange', ({ isActive }) => {
     if (!isActive) return

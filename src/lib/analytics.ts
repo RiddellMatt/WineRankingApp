@@ -125,7 +125,7 @@ export type AnalyticsEvent =
   | { name: 'ranking_preference_prompt_dismissed'; props: { rated_count: number } }
   | { name: 'year_recap_opened'; props: { source: 'profile' | 'cellar_banner'; year: number } }
   | { name: 'year_recap_shared'; props: { format: 'story' | 'post' } }
-  | { name: 'history_import_opened'; props: { source: 'settings' | 'empty_cellar' } }
+  | { name: 'history_import_opened'; props: { source: 'settings' | 'empty_cellar' | 'shared_file' } }
   | { name: 'history_import_failed'; props: { reason: string } }
   | {
       name: 'history_import_previewed'

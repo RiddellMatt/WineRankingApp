@@ -5023,8 +5023,15 @@ html.native-ios .google .oauth-logo {
   scroll-margin-bottom: max(1rem, var(--safe-bottom));
 }
 
-.auth-notice:empty {
+/* A file another app shared, waiting for a sign-in (#940): a line above the ways in, so it covers none of them. */
+.auth-notice:empty,
+.auth-shared-file:empty {
   position: absolute;
+}
+
+/* So large text doesn't leave one word on the last line. */
+.auth-shared-file p {
+  text-wrap: balance;
 }
 
 /* The way out of a saved account that won't come back (#452), under that message. */
@@ -12375,8 +12382,8 @@ html.holds-offline-room .auth-choices {
   --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 17rem);
 }
 
-html.is-offline .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty))),
-html.holds-offline-room .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty))) {
+html.is-offline .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty), .auth-shared-file:not(:empty))),
+html.holds-offline-room .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty), .auth-shared-file:not(:empty))) {
   --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 22rem);
 }
 

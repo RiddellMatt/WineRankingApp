@@ -1,0 +1,1 @@
+- [ ] iOS (a phone) · #940 · with Google Drive or OneDrive installed, follow the line under "How do I get my file?": Choose file, Browse, the ⋯ button, Edit, switch the app on, then pick a file from it · if wrong: the help sends people to a button that isn't there · added 2027-01-02

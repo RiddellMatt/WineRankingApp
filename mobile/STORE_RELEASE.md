@@ -115,7 +115,7 @@ In **Authentication → Emails**, both with the subject `Your Decanti code`:
 ```
 
 **Email OTP Length** stays at 6, and the code lasts as long as the reset code (**Email OTP Expiration**).
-Before the setting goes on: apply `supabase/migrations/20270115_new_email_drops_earlier_password.sql` (#1049), and have testers update, because builds from before #931 have no place to type the code.
+Before the setting goes on: apply `supabase/migrations/20270115_new_email_drops_earlier_password.sql` (#1049) and `supabase/migrations/20270119_own_email_code.sql` (#1136), and have testers update to a build with #1136: builds from before #931 have no place to type the code.
 
 Enable **Google** and **Apple** providers in Supabase (same as web OAuth setup). Step-by-step Apple: [APPLE_SIGN_IN.md](./APPLE_SIGN_IN.md).
 
