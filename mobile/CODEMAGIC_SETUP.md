@@ -231,14 +231,14 @@ A flow asks with `# files: <file> ...` (from `scripts/fixtures/share`): the scri
 DECANTI_SHARE_INBOX PASS name=share-file
 ```
 
-Every file has two wines that name its type, and the app logs `shared-<type>:sheet-<n>`, where `n` counts the times the import has come up since the app started, so an import that opens twice fails the next check.
+Every file has two wines that name its type, and the app logs `shared-<type>:sheet-<n>`, where `n` counts the times the import has come up since the app started, so an import that opens twice fails the next check. It also fails the run when a file is handed over a second time (`shared-<type>:delivered-again`, remembered across launches), when a handed-over file can't be read (`shared:unopened`), or when a file's import opens again. A second and a half after each delivery it looks in both Inbox folders (`shared-<type>:inbox-empty`), because the next launch clears leftovers away before the script's own look at the end.
 
-**None of this has run on a simulator yet.** Whether Maestro can work Files' share menu is not known. So after the first share flow that fails, the run goes on to learn what it can (`scripts/sim-share.sh`), and the flow stays failed:
+Maestro can work Files' share menu: `share-file` and `share-file-closed` passed on an iPhone SE, iOS 26.5 (build 6b38a7cb1ee72bdb60e564d9, 2027-01-02). The `delivered-again` and `inbox-empty` lines were added after it, and neither they nor `share-not-offered` have run on a simulator. After the first share flow that fails, the run goes on to learn what it can (`scripts/sim-share.sh`), and the flow stays failed:
 
 - `DECANTI_SHARE_OPENURL PASS|FAIL`: whether `simctl openurl` with the file reaches the app, with no menu. Not expected to: Decanti is only an alternate for these types.
 - `DECANTI_SHARE_STANDIN PASS|FAIL`, per file: a copy in the app's Inbox, and its address handed over by a stand-in for iOS (`screenshot-share.txt`, `src/screenshot/startCellar.ts`). This shows the real file plugin reading and deleting the copy and the import showing it. It never shows that sharing works.
 
-`share-not-offered` opens the share menu of a .txt, a PDF and a photo, and fails if Decanti is in it.
+`share-not-offered` looks for Decanti in the share menu of a .txt, a PDF and a photo: along the app row to its end, and behind "More" (`mobile/flow-parts/look-for-decanti.yaml`). A .csv goes first by the same steps and has to show it in both places, or the flow fails: an absence found by steps that can't find Decanti means nothing. The names on the "More" list (`Apps`, `Suggestions`) come from knowledge of iOS, not from a run.
 
 ### Measurements (`DECANTI_LAYOUT`, `DECANTI_NATIVE`, `DECANTI_DATA`)
 
@@ -253,7 +253,8 @@ DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under 
 
 | Checks | Measured |
 | --- | --- |
-| `shared-<type>:sheet-<n>` | A shared file's preview lists exactly its two wines, with the add button clear of the tab bar |
+| `shared-<type>:sheet-<n>` | A shared file's preview lists exactly its two wines, with the add button clear of the tab bar, and it is the first time the import opens for that file |
+| `shared-<type>:delivered`, `:inbox-empty` (`DECANTI_DATA`) | The app took the file in, and shortly after no copy is in its Inbox folders |
 | `add-tab-fits` | The Add tab as it opens: the camera button and "Type it in" are clear of the tab bar, and it doesn't scroll |
 | `form-keyboard:<name, note or place>` | The field being typed in, in the wine form, is whole above the keyboard and not covered. The save button isn't measured: the app hides it while the keyboard is up |
 | `rate-it` | Editing a wine, with no keyboard: the whole rating is inside the form's visible part |
@@ -355,7 +356,8 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 ```
 
 ```
-# 19. Shared files and a first wine: #940, #1016, #939, #1054. About 16 minutes, an estimate (not run yet).
+# 19. Shared files and a first wine: #940, #1016, #939, #1054. 13.9 minutes without share-not-offered (build 6b38a7cb1ee72bdb60e564d9:
+#     both share flows passed, first-wine-keyboard failed on its own taps, since fixed). All four are not run yet.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="share-file first-wine-keyboard share-file-closed share-not-offered" --var FLOW_WAIT=330 --out <scratchpad>/run-19
 ```
 
@@ -365,8 +367,8 @@ What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`
 
 | Flow | Check | Settles | Still open |
 | --- | --- | --- | --- |
-| `share-file`, `share-file-closed`, `share-not-offered` (`SIM_RUNTIME=26.5`; not run yet) | #940 in the simulator | With all three passing: each of the four types opens the import once, with the app running and closed, no copy is left, and a .txt, a PDF and a photo don't offer Decanti | A Pages or Keynote file; Mail and drive apps (a phone); a file while the app is busy |
-| `first-wine-keyboard` (`SIM_RUNTIME=26.5`; not run yet) | #1016, #939 | Partly, for an iPhone SE at the default text size: the Add tab fits on a Pro or ad-free start; name, note and place stay above the keyboard; "Rate it" opens with the rating in view; a wine saves (#1054) | An ad, larger text, a Face ID iPhone, a label scan, whether the form jumps on the way |
+| `share-file`, `share-file-closed` (passed, iOS 26.5, without the delivery and Inbox lines), `share-not-offered` (`SIM_RUNTIME=26.5`; not run yet) | #940 in the simulator | Shown: each of the four types opens the import with the app running and closed, and none is left at the end. With all three passing now: each is handed over and opened once, each closed launch's copy is gone before the next, and a .txt, a PDF and a photo don't offer Decanti | A Pages or Keynote file; Mail and drive apps (a phone); a file while the app is busy |
+| `first-wine-keyboard` (`SIM_RUNTIME=26.5`; failed once on its own taps, since fixed, not run since) | #1016, #939 | Partly, for an iPhone SE at the default text size: the Add tab fits on a Pro or ad-free start; name, note and place stay above the keyboard; "Rate it" opens with the rating in view; a wine saves (#1054) | An ad, larger text, a Face ID iPhone, a label scan, whether the form jumps on the way |
 | `menu-taste` | #327 | Partly: the line opens the sliders and a second tap closes them, at the size run | The smooth unfold, and the colour after a tap |
 | `share-sheet`, with the `badge-tiers` and `quiz` screens (largest text) | #406, #414, #419 | All but "look as before at the default size" | That clause stays open until someone compares run 3's pictures with the same sheets drawn in Chromium, at 375x667 and the default size, from commit `bf7cab31`, the last one before #445 changed them. The iPhone's own text drawing will differ a little; look for moved or resized parts. The saved wine is a sample, not a real save. Badge tiers open by themselves, not from a profile |
 | `after-save` | #406 | Nothing more than `share-sheet` does | |

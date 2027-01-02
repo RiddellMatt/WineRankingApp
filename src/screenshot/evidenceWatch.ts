@@ -1037,6 +1037,9 @@ function countImportSheets(): void {
   new MutationObserver(look).observe(document.body, { childList: true, subtree: true })
 }
 
+/** The import that first showed each type, counted from the launch. */
+const openedAt = new Map<string, number>()
+
 /** A file another app shared, in the preview. Its two wines name its type (scripts/fixtures/share/). */
 function sharedImport(): Reading[] {
   const sheet = one('.import-sheet')
@@ -1045,9 +1048,11 @@ function sharedImport(): Reading[] {
   const type = /^Shared (Csv|Tsv|Xlsx|Zip) /.exec(names[0] ?? '')?.[1]
   if (!type) return []
   const listed = [...names].sort().join()
+  if (!openedAt.has(type)) openedAt.set(type, importSheets)
   return [{
     check: `shared-${type.toLowerCase()}:sheet-${importSheets}`,
     problems: [
+      openedAt.get(type) !== importSheets && 'the import opened for this file a second time',
       listed !== `Shared ${type} One,Shared ${type} Two` && `the preview lists "${listed}"`,
       unreachable(one('.rank-reveal-footer .btn.primary', sheet), 'the add button'),
     ],

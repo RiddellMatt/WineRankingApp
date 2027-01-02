@@ -41,7 +41,9 @@ const SHORT_MENU = await sharp(MENU).composite([{ input: { create: { width: 1200
 const NO_MENU = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#5a7d4f' } }).jpeg().toBuffer()
 
 /** Runs before the app: the phone's file plugin and its tab bar. */
-function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app, keyboard, noGuestWhenReopened, share }) {
+function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app, keyboard, noGuestWhenReopened, share, keeps }) {
+  // Copies read since this page opened: `keeps` names one the app then fails to delete.
+  const readHere = new Set()
   // Kept when a flow closes the app and opens it again, as a phone does.
   const stored = (name, start) => {
     const held = JSON.parse(sessionStorage.getItem(name)) ?? start
@@ -67,11 +69,14 @@ function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowFo
       if (name === 'App') return method === 'getInfo' ? { id: 'com.northline.decanti' } : {}
       if (name !== 'Filesystem') return {}
       // A shared file's copy, by its address, in base64 as the phone reads it.
-      if (method === 'readdir') return { files: [] }
+      if (method === 'readdir') {
+        const inbox = path === 'Inbox' ? '/Documents/Inbox/' : `/tmp/${path}/`
+        return { files: Object.keys(files).filter((uri) => uri.includes(inbox)).map((uri) => ({ type: 'file', uri })) }
+      }
+      if (method === 'deleteFile') return void (keeps && path.includes(keeps) && readHere.has(path) || delete files[path])
+      if (method === 'readFile' || method === 'stat' || method === 'appendFile') if (!(path in files)) throw new Error('File does not exist.')
       if (method === 'stat') return { size: atob(files[path]).length }
-      if (method === 'deleteFile') return void delete files[path]
-      if (method === 'readFile' || method === 'appendFile') if (!(path in files)) throw new Error('File does not exist.')
-      if (method === 'readFile') return { data: files[path] }
+      if (method === 'readFile') return readHere.add(path), { data: files[path] }
       files[path] = (method === 'appendFile' ? files[path] : '') + data
       return {}
     },
@@ -162,21 +167,21 @@ function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowFo
   })
 }
 
+const inboxAddress = (file) => `file:///private/var/app/Documents/Inbox/${file}`
 /** Hands the app a file as iOS does: a copy in its Inbox, then the copy's address. */
 const handOver = async (page, file) => {
   await page.waitForFunction(() => window.openUrl)
   await page.evaluate(([url, data]) => {
     window.phoneFiles[url] = data
     window.openUrl(url)
-  }, [`file:///private/var/app/Documents/Inbox/${file}`, readFileSync(join(ROOT, 'scripts/fixtures/share', file)).toString('base64')])
+  }, [inboxAddress(file), readFileSync(join(ROOT, 'scripts/fixtures/share', file)).toString('base64')])
 }
-/** What share-one.yaml taps, once the file is handed over. */
-const shareOne = async (page, file) => {
+/** What share-one.yaml taps, once the file is handed over. It does not look in the Inbox: the script does, at the end. */
+const shareOne = async (page, file, meanwhile = async () => {}) => {
   await handOver(page, file)
   await page.getByText(/2 wines from /).waitFor()
   await page.waitForTimeout(2000)
-  const kept = await page.evaluate(() => Object.keys(window.phoneFiles).filter((path) => path.includes('Inbox')))
-  if (kept.length) throw new Error(`the app kept ${kept}`)
+  await meanwhile(page)
   await press(page.getByRole('button', { name: 'Choose a different file' }))
   await press(page.getByRole('button', { name: 'Cancel', exact: true }))
   await page.locator('.import-sheet').waitFor({ state: 'detached' })
@@ -185,11 +190,32 @@ const SHARED = ['shared-csv.csv', 'shared-tsv.tsv', 'shared-xlsx.xlsx', 'shared-
 const shareFiles = (files) => async (page) => {
   for (const file of files) await shareOne(page, file)
 }
-const shareClosed = async (page) => {
+const shareClosed = async (page, _mode, _seconds, { twice = false } = {}) => {
   for (const file of SHARED) {
     await reopen(page)
     await shareOne(page, file)
+    if (twice) await shareOne(page, file)
   }
+}
+/** iOS opening the same address again, after the app has deleted the copy. */
+const addressAgain = async (page) => {
+  await shareFiles(SHARED)(page)
+  await page.evaluate((url) => window.openUrl(url), inboxAddress(SHARED.at(-1)))
+  await page.waitForTimeout(3000)
+}
+/** The import leaves the screen and comes back, for the same delivery. */
+const opensAgain = async (page) => {
+  await shareFiles(SHARED.slice(0, 3))(page)
+  await shareOne(page, SHARED[3], async () => {
+    await page.evaluate(async () => {
+      const sheet = document.querySelector('.import-sheet')
+      const [parent, next] = [sheet.parentNode, sheet.nextSibling]
+      sheet.remove()
+      await new Promise((done) => setTimeout(done, 100))
+      parent.insertBefore(sheet, next)
+    })
+    await page.waitForTimeout(2000)
+  })
 }
 /**
  * The flow's `repeat` and `tapOn`: swipe up a fifth of the screen until `mark` starts higher than "Add to cellar"
@@ -760,7 +786,12 @@ const CASES = [
   { ...SHARE, name: 'one file never comes', steps: shareFiles(SHARED.slice(0, 3)), fails: 'shared-zip:sheet-4' },
   { ...SHARE, name: 'a file opens the import twice', steps: shareFiles([SHARED[0], ...SHARED]), fails: 'shared-tsv:sheet-2' },
   { ...SHARE, name: 'the add button is under the tab bar', css: '.import-sheet .rank-reveal-actions{transform:translateY(200px)}', steps: async (page) => { await handOver(page, SHARED[0]); await page.waitForTimeout(3000) }, fails: 'shared-csv:sheet-1', logsFail: true },
+  { ...SHARE, name: 'the last file is handed over twice', steps: shareFiles([...SHARED, SHARED.at(-1)]), fails: 'shared-zip:delivered-again', logsFail: true },
+  { ...SHARE, name: 'the last address comes again', steps: addressAgain, fails: 'shared:unopened', logsFail: true },
+  { ...SHARE, name: 'the last import opens again', steps: opensAgain, fails: 'shared-zip:sheet-5', logsFail: true },
   { ...SHARE_CLOSED, name: 'as it is' },
+  { ...SHARE_CLOSED, name: 'every file is handed over twice', steps: (...args) => shareClosed(...args, { twice: true }), fails: 'shared-csv:delivered-again', logsFail: true },
+  { ...SHARE_CLOSED, name: 'a copy stays until the next launch', keeps: 'shared-csv', fails: 'shared-csv:inbox-empty', logsFail: true },
   { ...SHARE_CLOSED, name: 'no file comes', steps: async () => {}, fails: 'shared-csv:sheet-1' },
   { ...FIRST_WINE, name: 'as it is' },
   { ...FIRST_WINE, name: 'the camera button is under the tab bar', css: '.finder-shutter{transform:translateY(300px)}', fails: 'add-tab-fits', logsFail: true },
@@ -1014,6 +1045,8 @@ async function replayCase({ flow, name, steps, fails, noReader, silentReader, la
   const failed = lines.filter((line) => /^DECANTI_(LAYOUT|NATIVE|DATA) FAIL /.test(line))
   const heard = standIn ? await (await fetch(`http://127.0.0.1:${port}/stand-in/check?name=${asks}&wait=${says || fails ? 0 : 10}`)).text() : own ? 'the server never ran' : ''
   const refused = own && !heard.startsWith(`DECANTI_SERVER_CHECK PASS name=${asks} `)
+  // As scripts/sim-share.sh's `no_copies`, once the flow is over.
+  if (phone.share) stopped ||= await page.evaluate(() => Object.keys(window.phoneFiles).filter((path) => path.includes('Inbox/')).map((path) => `the app kept ${path}`).join(', '))
   const verdict = missing.length || failed.length || stopped || refused ? 'FAIL' : 'PASS'
   const right = says && !(refused && says.test(heard)) ? false : says && !fails ? verdict === 'FAIL' : fails ? verdict === 'FAIL' && ((!logsFail && missing.includes(fails)) || failed.some((line) => new RegExp(`check=${fails.replace(/[+$|/]/g, '\\$&')}[ :]`).test(line))) : verdict === 'PASS'
   console.log(`FIRST_RUN_REPLAY ${right ? 'PASS' : 'FAIL'} ${flow}, ${name}: the flow would ${verdict}${missing.length ? `; missing ${missing.join(' ')}` : ''}${failed.length ? `; ${failed.join('; ')}` : ''}${stopped ? `; ${stopped}` : ''}${refused ? `; ${heard.trim()}` : ''}`)

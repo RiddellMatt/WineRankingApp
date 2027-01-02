@@ -512,6 +512,19 @@ test('a share flow fails, unrun, on a simulator whose Files folder is not found'
   assert.ok(!out.calls.some((call) => call.startsWith('maestro')))
 })
 
+// The flow can't be replayed here (it is all Files and the share sheet), so its shape is held: Decanti is looked
+// for along the row and behind "More", and a .csv has to turn up in both by those steps before an absence counts.
+test('share-not-offered looks everywhere share-one.yaml would, with a .csv as its control', () => {
+  const read = (path: string) => readFileSync(join(ROOT, `mobile/${path}.yaml`), 'utf8')
+  const look = read('flow-parts/look-for-decanti')
+  assert.match(look, /while:\n +notVisible: "More"\n +commands:\n +- swipe:[\s\S]*direction: LEFT/)
+  assert.match(look, /\n- tapOn: "More"\n[\s\S]*visible: "Apps\|Suggestions"[\s\S]*direction: UP[\s\S]*output\.inMore = true/)
+  assert.equal(look.match(/output\.inRow = true/g)?.length, 2)
+  const flow = read('flows/share-not-offered')
+  const steps = [...flow.matchAll(/FILE: (\S+)\n- assertTrue: (.*)/g)].map(([, file, held]) => [file, held])
+  assert.deepEqual(steps, [['shared-csv', '${output.inRow && output.inMore}'], ...['txt', 'pdf', 'photo'].map((type) => [`shared-${type}`, '${!output.inRow && !output.inMore}'])])
+})
+
 test('native_checks.py reports no evidence for a flow with no clean PASS', () => {
   const py = `
 import contextlib, io, sys, tempfile
